@@ -1,0 +1,167 @@
+
+import { useState } from "react";
+import { useAppContext } from "@/context/AppContext";
+import { ClientWithDetails } from "@/models/types";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+
+interface ClientDetailsProps {
+  client: ClientWithDetails;
+}
+
+export default function ClientDetails({ client }: ClientDetailsProps) {
+  const { updateClient } = useAppContext();
+  const navigate = useNavigate();
+  
+  // Local state to manage checkbox changes
+  const [labelGenerated, setLabelGenerated] = useState(client.labelGenerated);
+  const [productPosted, setProductPosted] = useState(client.productPosted);
+  const [trackingFinalized, setTrackingFinalized] = useState(client.trackingFinalized);
+
+  const formatCurrency = (value: number) => {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL'
+    }).format(value);
+  };
+
+  const handleStatusUpdate = () => {
+    // Update client status
+    const updatedClient = {
+      ...client,
+      labelGenerated,
+      productPosted,
+      trackingFinalized
+    };
+    
+    updateClient(updatedClient);
+    toast.success("Status do cliente atualizado com sucesso");
+    
+    // Navigate back to the appropriate shipping method list
+    if (updatedClient.labelGenerated && updatedClient.productPosted && updatedClient.trackingFinalized) {
+      navigate("/finalizados");
+    } else {
+      navigate(`/envio/${
+        updatedClient.shippingMethod === "Betel" ? "betel" : 
+        updatedClient.shippingMethod === "Correios" ? "correios" : "tatui"
+      }`);
+    }
+  };
+
+  // Get shipping method badge color
+  const getShippingBadgeVariant = (method: string) => {
+    switch (method) {
+      case "Betel": return "default";
+      case "Correios": return "secondary";
+      case "Retirada Tatuí": return "outline";
+      default: return "default";
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span>{client.name}</span>
+            <Badge variant={getShippingBadgeVariant(client.shippingMethod)}>
+              {client.shippingMethod}
+            </Badge>
+          </CardTitle>
+          <CardDescription>
+            Telefone: {client.phone}
+          </CardDescription>
+        </CardHeader>
+        
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="flex items-center space-x-2">
+              <Checkbox 
+                id="labelGenerated" 
+                checked={labelGenerated}
+                onCheckedChange={(checked) => setLabelGenerated(checked === true)}
+              />
+              <label htmlFor="labelGenerated" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                Etiqueta Gerada
+              </label>
+            </div>
+            <div className="flex items-center space-x-2">
+              <Checkbox 
+                id="productPosted" 
+                checked={productPosted}
+                onCheckedChange={(checked) => setProductPosted(checked === true)}
+              />
+              <label htmlFor="productPosted" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                Produto Postado
+              </label>
+            </div>
+            <div className="flex items-center space-x-2">
+              <Checkbox 
+                id="trackingFinalized" 
+                checked={trackingFinalized}
+                onCheckedChange={(checked) => setTrackingFinalized(checked === true)}
+              />
+              <label htmlFor="trackingFinalized" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                Rastreio Finalizado
+              </label>
+            </div>
+          </div>
+          
+          <div>
+            <h3 className="font-semibold mb-2">Produtos comprados</h3>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Produto</TableHead>
+                    <TableHead className="text-right">Qtd.</TableHead>
+                    <TableHead className="text-right">Preço Unit.</TableHead>
+                    <TableHead className="text-right">Subtotal</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {client.purchases.map((purchase) => (
+                    <TableRow key={purchase.id}>
+                      <TableCell className="font-medium">{purchase.productName}</TableCell>
+                      <TableCell className="text-right">{purchase.quantity}</TableCell>
+                      <TableCell className="text-right">{formatCurrency(purchase.unitPrice)}</TableCell>
+                      <TableCell className="text-right">{formatCurrency(purchase.quantity * purchase.unitPrice)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+          
+          <div className="grid grid-cols-2 gap-4 py-2">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Total do pedido</p>
+              <p className="text-xl font-semibold">{formatCurrency(client.totalAmount)}</p>
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Comissão (10%)</p>
+              <p className="text-xl font-semibold text-secondary">{formatCurrency(client.commission)}</p>
+            </div>
+          </div>
+        </CardContent>
+        
+        <CardFooter className="flex justify-between">
+          <Button 
+            variant="outline" 
+            onClick={() => navigate(-1)}
+          >
+            Voltar
+          </Button>
+          <Button onClick={handleStatusUpdate}>
+            Salvar Alterações
+          </Button>
+        </CardFooter>
+      </Card>
+    </div>
+  );
+}

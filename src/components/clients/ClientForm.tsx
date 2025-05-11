@@ -1,0 +1,273 @@
+
+import { useState } from "react";
+import { useForm, useFieldArray } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { useAppContext } from "@/context/AppContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "sonner";
+import { X, Plus } from "lucide-react";
+import { ShippingMethod } from "@/models/types";
+import { useNavigate } from "react-router-dom";
+
+const formSchema = z.object({
+  name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
+  phone: z.string().min(8, "Telefone inválido"),
+  shippingMethod: z.enum(["Betel", "Correios", "Retirada Tatuí"] as const),
+  purchases: z.array(
+    z.object({
+      productId: z.string().min(1, "Produto é obrigatório"),
+      quantity: z.string().refine(val => !isNaN(Number(val)) && Number(val) > 0, "Quantidade deve ser um número positivo"),
+      unitPrice: z.number()
+    })
+  ).min(1, "Selecione pelo menos um produto")
+});
+
+type FormValues = z.infer<typeof formSchema>;
+
+export default function ClientForm() {
+  const { products, addClient } = useAppContext();
+  const navigate = useNavigate();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(formSchema),
+    defaultValues: {
+      name: "",
+      phone: "",
+      shippingMethod: "Betel" as ShippingMethod,
+      purchases: [{ productId: "", quantity: "1", unitPrice: 0 }]
+    }
+  });
+
+  const { fields, append, remove } = useFieldArray({
+    control: form.control,
+    name: "purchases"
+  });
+
+  // Update unit price when product changes
+  const handleProductChange = (index: number, productId: string) => {
+    const product = products.find(p => p.id === productId);
+    if (product) {
+      const currentPurchases = form.getValues("purchases");
+      currentPurchases[index].unitPrice = product.price;
+      form.setValue("purchases", currentPurchases);
+    }
+  };
+
+  const onSubmit = (data: FormValues) => {
+    setIsSubmitting(true);
+
+    // Parse quantities from string to number
+    const purchases = data.purchases.map(purchase => ({
+      productId: purchase.productId,
+      quantity: parseInt(purchase.quantity),
+      unitPrice: purchase.unitPrice
+    }));
+
+    // Add client with parsed data
+    addClient(
+      {
+        name: data.name,
+        phone: data.phone,
+        shippingMethod: data.shippingMethod,
+        labelGenerated: false,
+        productPosted: false,
+        trackingFinalized: false
+      },
+      purchases
+    );
+
+    // Reset form and show success toast
+    toast.success("Cliente cadastrado com sucesso");
+    setIsSubmitting(false);
+    
+    // Navigate based on shipping method
+    navigate(`/envio/${
+      data.shippingMethod === "Betel" ? "betel" : 
+      data.shippingMethod === "Correios" ? "correios" : "tatui"
+    }`);
+  };
+
+  return (
+    <Card className="w-full">
+      <CardHeader>
+        <CardTitle>Cadastrar Cliente</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Nome do cliente</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="Nome completo" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="phone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Telefone</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="(00) 00000-0000" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+
+            <FormField
+              control={form.control}
+              name="shippingMethod"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Método de envio</FormLabel>
+                  <Select 
+                    onValueChange={field.onChange} 
+                    defaultValue={field.value}
+                  >
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione o método de envio" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="Betel">Betel</SelectItem>
+                      <SelectItem value="Correios">Correios</SelectItem>
+                      <SelectItem value="Retirada Tatuí">Retirada Tatuí</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="font-medium">Produtos comprados</h3>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => append({ productId: "", quantity: "1", unitPrice: 0 })}
+                >
+                  <Plus className="h-4 w-4 mr-1" /> Adicionar produto
+                </Button>
+              </div>
+
+              {fields.length === 0 && (
+                <p className="text-center text-muted-foreground py-4">
+                  Adicione pelo menos um produto
+                </p>
+              )}
+
+              {fields.map((field, index) => (
+                <div key={field.id} className="grid grid-cols-[1fr_auto_auto] gap-2 items-end mb-3">
+                  <div className="space-y-2">
+                    <FormField
+                      control={form.control}
+                      name={`purchases.${index}.productId`}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className={index !== 0 ? "sr-only" : undefined}>
+                            Produto
+                          </FormLabel>
+                          <Select
+                            onValueChange={(value) => {
+                              field.onChange(value);
+                              handleProductChange(index, value);
+                            }}
+                            value={field.value}
+                          >
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Selecione um produto" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {products.map(product => (
+                                <SelectItem key={product.id} value={product.id}>
+                                  {product.name} - R$ {product.price.toFixed(2)}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <div className="space-y-2 w-20">
+                    <FormField
+                      control={form.control}
+                      name={`purchases.${index}.quantity`}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className={index !== 0 ? "sr-only" : undefined}>
+                            Qtd.
+                          </FormLabel>
+                          <FormControl>
+                            <Input 
+                              {...field} 
+                              type="number" 
+                              min="1" 
+                              onChange={(e) => {
+                                // Allow only positive integers
+                                const value = e.target.value.replace(/[^0-9]/g, '');
+                                if (value === '' || parseInt(value) > 0) {
+                                  field.onChange(value);
+                                }
+                              }}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="mb-2"
+                    onClick={() => fields.length > 1 && remove(index)}
+                    disabled={fields.length <= 1}
+                  >
+                    <X className="h-4 w-4" />
+                    <span className="sr-only">Remover produto</span>
+                  </Button>
+                </div>
+              ))}
+              <FormMessage>{form.formState.errors.purchases?.message}</FormMessage>
+            </div>
+
+            <Button 
+              type="submit" 
+              className="w-full"
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? "Cadastrando..." : "Cadastrar Cliente"}
+            </Button>
+          </form>
+        </Form>
+      </CardContent>
+    </Card>
+  );
+}
