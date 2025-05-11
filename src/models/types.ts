@@ -6,6 +6,28 @@ export interface Product {
 }
 
 export type ShippingMethod = 'Betel' | 'Correios' | 'Retirada Tatuí';
+export type BetelDeliveryDay = 'Segunda/Terça' | 'Quarta-feira';
+
+export interface ShippingDetails {
+  // Base interface for shipping details
+}
+
+export interface CorreiosShippingDetails extends ShippingDetails {
+  cep: string;
+  address: string;
+  city: string;
+  state: string;
+  shippingCost: number;
+  packageHeight: number;
+  packageLength: number;
+  packageWidth: number;
+  packageWeight: number;
+}
+
+export interface BetelShippingDetails extends ShippingDetails {
+  deliveryDay: BetelDeliveryDay;
+  deliveryDate: string;
+}
 
 export interface Client {
   id: string;
@@ -16,6 +38,7 @@ export interface Client {
   productPosted: boolean;
   trackingFinalized: boolean;
   purchases: Purchase[];
+  shippingDetails?: CorreiosShippingDetails | BetelShippingDetails;
 }
 
 export interface Purchase {

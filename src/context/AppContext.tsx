@@ -114,7 +114,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     setClients(prev => 
       prev.map(client => 
         client.id === updatedClient.id ? 
-          { ...updatedClient, totalAmount: undefined, commission: undefined } as Client : 
+          { 
+            ...updatedClient,
+            // Preserve shipping details when updating
+            shippingDetails: updatedClient.shippingDetails || client.shippingDetails,
+            // Remove calculated fields when storing
+            totalAmount: undefined, 
+            commission: undefined 
+          } as Client : 
           client
       )
     );
