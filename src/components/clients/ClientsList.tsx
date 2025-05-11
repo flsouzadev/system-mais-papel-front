@@ -86,17 +86,17 @@ export default function ClientsList({ clients, showStatus = false, title, descri
                     {showStatus && (
                       <>
                         <TableCell className="hidden md:table-cell">
-                          <Badge variant={client.labelGenerated ? "success" : "outline"}>
+                          <Badge variant={client.labelGenerated ? "secondary" : "outline"}>
                             {client.labelGenerated ? "Sim" : "Não"}
                           </Badge>
                         </TableCell>
                         <TableCell className="hidden md:table-cell">
-                          <Badge variant={client.productPosted ? "success" : "outline"}>
+                          <Badge variant={client.productPosted ? "secondary" : "outline"}>
                             {client.productPosted ? "Sim" : "Não"}
                           </Badge>
                         </TableCell>
                         <TableCell className="hidden md:table-cell">
-                          <Badge variant={client.trackingFinalized ? "success" : "outline"}>
+                          <Badge variant={client.trackingFinalized ? "secondary" : "outline"}>
                             {client.trackingFinalized ? "Sim" : "Não"}
                           </Badge>
                         </TableCell>
