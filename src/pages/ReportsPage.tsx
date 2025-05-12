@@ -1,13 +1,22 @@
 
+import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAppContext } from "@/context/AppContext";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Calendar, Download, FilterIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { format } from "date-fns";
 
 export default function ReportsPage() {
-  const { clients } = useAppContext();
+  const { clients, getClientsByDateRange } = useAppContext();
+  const [startDate, setStartDate] = useState<string>(
+    format(new Date(new Date().setDate(new Date().getDate() - 7)), "yyyy-MM-dd")
+  );
+  const [endDate, setEndDate] = useState<string>(format(new Date(), "yyyy-MM-dd"));
+  const [filteredClients, setFilteredClients] = useState(clients);
+  const [isFiltered, setIsFiltered] = useState(false);
   
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('pt-BR', {
@@ -16,18 +25,35 @@ export default function ReportsPage() {
     }).format(value);
   };
   
-  // Calculate totals
-  const totalSales = clients.reduce((acc, client) => acc + client.totalAmount, 0);
-  const totalCommissions = clients.reduce((acc, client) => acc + client.commission, 0);
+  // Apply date filter
+  const applyFilter = () => {
+    const filtered = getClientsByDateRange(startDate, endDate);
+    setFilteredClients(filtered);
+    setIsFiltered(true);
+  };
+  
+  // Reset filter
+  const resetFilter = () => {
+    setFilteredClients(clients);
+    setIsFiltered(false);
+  };
+  
+  // Use filtered clients or all clients
+  const displayClients = isFiltered ? filteredClients : clients;
+  
+  // Calculate totals based on displayed clients
+  const totalSales = displayClients.reduce((acc, client) => acc + client.totalAmount, 0);
+  const totalCommissions = displayClients.reduce((acc, client) => acc + client.commission, 0);
   
   // Generate CSV export of clients and purchases
   const exportToCSV = () => {
     // Header row
-    let csvContent = "Nome,Telefone,Método de Envio,Total,Comissão,Finalizado\n";
+    let csvContent = "Nome,Telefone,Método de Envio,Total,Comissão,Finalizado,Data de Cadastro\n";
     
     // Add client rows
-    clients.forEach(client => {
+    displayClients.forEach(client => {
       const isFinished = client.labelGenerated && client.productPosted && client.trackingFinalized;
+      const createdDate = client.createdAt ? new Date(client.createdAt).toLocaleDateString('pt-BR') : '';
       
       csvContent += [
         `"${client.name}"`,
@@ -35,7 +61,8 @@ export default function ReportsPage() {
         `"${client.shippingMethod}"`,
         `${client.totalAmount.toFixed(2)}`,
         `${client.commission.toFixed(2)}`,
-        isFinished ? "Sim" : "Não"
+        isFinished ? "Sim" : "Não",
+        `"${createdDate}"`
       ].join(",") + "\n";
     });
     
@@ -44,7 +71,7 @@ export default function ReportsPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", "relatorio_vendas.csv");
+    link.setAttribute("download", `relatorio_vendas_${startDate}_a_${endDate}.csv`);
     link.style.visibility = "hidden";
     document.body.appendChild(link);
     link.click();
@@ -72,13 +99,80 @@ export default function ReportsPage() {
           <span>Exportar CSV</span>
         </Button>
       </div>
+      
+      {/* Date filter */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg flex items-center gap-2">
+            <FilterIcon className="h-5 w-5" />
+            Filtrar por período
+          </CardTitle>
+          <CardDescription>
+            Selecione um período para filtrar os dados do relatório
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col sm:flex-row gap-4 items-end">
+            <div className="w-full sm:w-auto">
+              <label htmlFor="start-date" className="text-sm font-medium mb-1 block">
+                Data inicial
+              </label>
+              <div className="flex items-center">
+                <Calendar className="mr-2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="start-date"
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
+              </div>
+            </div>
+            
+            <div className="w-full sm:w-auto">
+              <label htmlFor="end-date" className="text-sm font-medium mb-1 block">
+                Data final
+              </label>
+              <div className="flex items-center">
+                <Calendar className="mr-2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="end-date"
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                />
+              </div>
+            </div>
+            
+            <div className="flex gap-2">
+              <Button onClick={applyFilter}>
+                Aplicar filtro
+              </Button>
+              {isFiltered && (
+                <Button variant="outline" onClick={resetFilter}>
+                  Limpar filtro
+                </Button>
+              )}
+            </div>
+          </div>
+          
+          {isFiltered && (
+            <p className="mt-4 text-sm text-muted-foreground">
+              {filteredClients.length} cliente(s) encontrado(s) no período de{" "}
+              {new Date(startDate).toLocaleDateString("pt-BR")} a{" "}
+              {new Date(endDate).toLocaleDateString("pt-BR")}
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <Card>
           <CardHeader>
             <CardTitle>Resumo Financeiro</CardTitle>
             <CardDescription>
-              Total de vendas e comissões
+              {isFiltered 
+                ? `Total de vendas e comissões de ${new Date(startDate).toLocaleDateString("pt-BR")} a ${new Date(endDate).toLocaleDateString("pt-BR")}` 
+                : 'Total de vendas e comissões'}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -92,7 +186,7 @@ export default function ReportsPage() {
             </div>
             <div>
               <p className="text-sm font-medium text-muted-foreground">Clientes Cadastrados</p>
-              <p className="text-3xl font-bold">{clients.length}</p>
+              <p className="text-3xl font-bold">{displayClients.length}</p>
             </div>
           </CardContent>
         </Card>
@@ -100,6 +194,11 @@ export default function ReportsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Desempenho por Método de Envio</CardTitle>
+            {isFiltered && (
+              <CardDescription>
+                Período: {new Date(startDate).toLocaleDateString("pt-BR")} a {new Date(endDate).toLocaleDateString("pt-BR")}
+              </CardDescription>
+            )}
           </CardHeader>
           <CardContent>
             <Table>
@@ -113,7 +212,7 @@ export default function ReportsPage() {
               </TableHeader>
               <TableBody>
                 {["Betel", "Correios", "Retirada Tatuí"].map((method) => {
-                  const methodClients = clients.filter(c => c.shippingMethod === method);
+                  const methodClients = displayClients.filter(c => c.shippingMethod === method);
                   const methodTotal = methodClients.reduce((acc, c) => acc + c.totalAmount, 0);
                   const methodCommission = methodClients.reduce((acc, c) => acc + c.commission, 0);
                   
@@ -136,7 +235,9 @@ export default function ReportsPage() {
         <CardHeader>
           <CardTitle>Vendas por Cliente</CardTitle>
           <CardDescription>
-            Detalhamento de todas as vendas
+            {isFiltered 
+              ? `Detalhamento das vendas no período selecionado` 
+              : 'Detalhamento de todas as vendas'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -151,10 +252,11 @@ export default function ReportsPage() {
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead className="text-right">Comissão</TableHead>
                   <TableHead className="text-center">Finalizado</TableHead>
+                  <TableHead>Data</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {clients.map((client) => (
+                {displayClients.map((client) => (
                   <TableRow key={client.id}>
                     <TableCell className="font-medium">
                       <Link to={`/clientes/${client.id}`} className="hover:underline">
@@ -168,6 +270,9 @@ export default function ReportsPage() {
                     <TableCell className="text-right">{formatCurrency(client.commission)}</TableCell>
                     <TableCell className="text-center">
                       {client.labelGenerated && client.productPosted && client.trackingFinalized ? "Sim" : "Não"}
+                    </TableCell>
+                    <TableCell>
+                      {client.createdAt ? new Date(client.createdAt).toLocaleDateString('pt-BR') : ''}
                     </TableCell>
                   </TableRow>
                 ))}

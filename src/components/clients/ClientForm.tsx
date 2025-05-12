@@ -38,7 +38,7 @@ const formSchema = z.object({
   packageWidth: z.string().optional(),
   packageWeight: z.string().optional(),
   // Betel shipping details
-  deliveryDay: z.enum(["Segunda/Terça", "Quarta-feira"] as const).optional(),
+  deliveryDay: z.enum(["Segunda-feira", "Terça-feira", "Quarta-feira"] as const).optional(),
   deliveryDate: z.string().optional(),
 });
 
@@ -66,7 +66,7 @@ export default function ClientForm() {
       packageLength: "",
       packageWidth: "",
       packageWeight: "",
-      deliveryDay: "Segunda/Terça" as BetelDeliveryDay,
+      deliveryDay: "Segunda-feira" as BetelDeliveryDay,
       deliveryDate: ""
     }
   });
@@ -154,7 +154,8 @@ export default function ClientForm() {
         labelGenerated: false,
         productPosted: false,
         trackingFinalized: false,
-        shippingDetails
+        shippingDetails,
+        createdAt: new Date().toISOString(),
       },
       purchases
     );
@@ -427,9 +428,15 @@ export default function ClientForm() {
                           className="flex flex-col space-y-1"
                         >
                           <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="Segunda/Terça" id="segunda-terca" />
-                            <FormLabel htmlFor="segunda-terca" className="font-normal">
-                              Segunda-feira / Terça-feira
+                            <RadioGroupItem value="Segunda-feira" id="segunda" />
+                            <FormLabel htmlFor="segunda" className="font-normal">
+                              Segunda-feira
+                            </FormLabel>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="Terça-feira" id="terca" />
+                            <FormLabel htmlFor="terca" className="font-normal">
+                              Terça-feira
                             </FormLabel>
                           </div>
                           <div className="flex items-center space-x-2">

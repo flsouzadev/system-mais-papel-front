@@ -6,7 +6,7 @@ export interface Product {
 }
 
 export type ShippingMethod = 'Betel' | 'Correios' | 'Retirada Tatuí';
-export type BetelDeliveryDay = 'Segunda/Terça' | 'Quarta-feira';
+export type BetelDeliveryDay = 'Segunda-feira' | 'Terça-feira' | 'Quarta-feira';
 
 export interface ShippingDetails {
   // Base interface for shipping details
@@ -39,6 +39,7 @@ export interface Client {
   trackingFinalized: boolean;
   purchases: Purchase[];
   shippingDetails?: CorreiosShippingDetails | BetelShippingDetails;
+  createdAt: string; // Add createdAt field for date filtering
 }
 
 export interface Purchase {

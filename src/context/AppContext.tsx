@@ -12,6 +12,7 @@ interface AppContextType {
   getProductById: (id: string) => Product | undefined;
   getClientsByShippingMethod: (method: ShippingMethod) => ClientWithDetails[];
   getFinishedClients: () => ClientWithDetails[];
+  getClientsByDateRange: (startDate: string, endDate: string) => ClientWithDetails[];
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -94,7 +95,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const newClient: Client = {
       id: clientId,
       ...clientData,
-      purchases
+      purchases,
+      createdAt: clientData.createdAt || new Date().toISOString() // Ensure createdAt exists
     };
     
     setClients(prev => [...prev, newClient]);
@@ -137,6 +139,18 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     );
   };
 
+  const getClientsByDateRange = (startDate: string, endDate: string): ClientWithDetails[] => {
+    return clientsWithDetails.filter(client => {
+      const clientDate = new Date(client.createdAt);
+      const start = new Date(startDate);
+      const end = new Date(endDate);
+      // Set end date to end of day
+      end.setHours(23, 59, 59, 999);
+      
+      return clientDate >= start && clientDate <= end;
+    });
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -148,7 +162,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         updateClient,
         getProductById,
         getClientsByShippingMethod,
-        getFinishedClients
+        getFinishedClients,
+        getClientsByDateRange
       }}
     >
       {children}
