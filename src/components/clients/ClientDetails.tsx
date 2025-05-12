@@ -19,20 +19,24 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
   const navigate = useNavigate();
   
   // Local state to manage checkbox changes
-  const [labelGenerated, setLabelGenerated] = useState(client.labelGenerated);
-  const [productPosted, setProductPosted] = useState(client.productPosted);
-  const [trackingFinalized, setTrackingFinalized] = useState(client.trackingFinalized);
+  const [paymentReceived, setPaymentReceived] = useState(client.paymentReceived || false);
+  const [productReady, setProductReady] = useState(client.productReady || false);
+  const [labelGenerated, setLabelGenerated] = useState(client.labelGenerated || false);
+  const [productPosted, setProductPosted] = useState(client.productPosted || false);
+  const [trackingFinalized, setTrackingFinalized] = useState(client.trackingFinalized || false);
   const [hasChanges, setHasChanges] = useState(false);
 
   // Track changes to checkboxes
   useEffect(() => {
     const changed = 
-      labelGenerated !== client.labelGenerated || 
-      productPosted !== client.productPosted || 
-      trackingFinalized !== client.trackingFinalized;
+      paymentReceived !== (client.paymentReceived || false) || 
+      productReady !== (client.productReady || false) || 
+      labelGenerated !== (client.labelGenerated || false) || 
+      productPosted !== (client.productPosted || false) || 
+      trackingFinalized !== (client.trackingFinalized || false);
     
     setHasChanges(changed);
-  }, [labelGenerated, productPosted, trackingFinalized, client]);
+  }, [paymentReceived, productReady, labelGenerated, productPosted, trackingFinalized, client]);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('pt-BR', {
@@ -45,6 +49,8 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
     // Update client status
     const updatedClient = {
       ...client,
+      paymentReceived,
+      productReady,
       labelGenerated,
       productPosted,
       trackingFinalized
@@ -138,41 +144,74 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
         </CardHeader>
         
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+            {/* New status checkboxes in sequence */}
+            <div className="flex items-center space-x-2">
+              <Checkbox 
+                id="paymentReceived" 
+                checked={paymentReceived}
+                onCheckedChange={(checked) => setPaymentReceived(checked === true)}
+              />
+              <label htmlFor="paymentReceived" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                Pedido Pago
+              </label>
+            </div>
+            
+            <div className="flex items-center space-x-2">
+              <Checkbox 
+                id="productReady" 
+                checked={productReady}
+                disabled={!paymentReceived}
+                onCheckedChange={(checked) => setProductReady(checked === true)}
+              />
+              <label 
+                htmlFor="productReady" 
+                className={`text-sm font-medium leading-none ${!paymentReceived ? 'text-muted-foreground' : ''} peer-disabled:cursor-not-allowed peer-disabled:opacity-70`}
+              >
+                Produto Pronto
+              </label>
+            </div>
+            
             <div className="flex items-center space-x-2">
               <Checkbox 
                 id="labelGenerated" 
                 checked={labelGenerated}
+                disabled={!paymentReceived || !productReady}
                 onCheckedChange={(checked) => setLabelGenerated(checked === true)}
               />
-              <label htmlFor="labelGenerated" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+              <label 
+                htmlFor="labelGenerated" 
+                className={`text-sm font-medium leading-none ${!paymentReceived || !productReady ? 'text-muted-foreground' : ''} peer-disabled:cursor-not-allowed peer-disabled:opacity-70`}
+              >
                 Etiqueta Gerada
               </label>
             </div>
+            
             <div className="flex items-center space-x-2">
               <Checkbox 
                 id="productPosted" 
                 checked={productPosted}
-                disabled={!client.labelGenerated}
+                disabled={!paymentReceived || !productReady || !labelGenerated}
                 onCheckedChange={(checked) => setProductPosted(checked === true)}
               />
               <label 
                 htmlFor="productPosted" 
-                className={`text-sm font-medium leading-none ${!client.labelGenerated ? 'text-muted-foreground' : ''} peer-disabled:cursor-not-allowed peer-disabled:opacity-70`}
+                className={`text-sm font-medium leading-none ${!paymentReceived || !productReady || !labelGenerated ? 'text-muted-foreground' : ''} peer-disabled:cursor-not-allowed peer-disabled:opacity-70`}
               >
                 Produto Postado
               </label>
             </div>
+            
             <div className="flex items-center space-x-2">
               <Checkbox 
                 id="trackingFinalized" 
                 checked={trackingFinalized}
-                disabled={!client.labelGenerated || !client.productPosted}
+                disabled={!paymentReceived || !productReady || !labelGenerated || !productPosted}
                 onCheckedChange={(checked) => setTrackingFinalized(checked === true)}
               />
               <label 
                 htmlFor="trackingFinalized" 
-                className={`text-sm font-medium leading-none ${!client.labelGenerated || !client.productPosted ? 'text-muted-foreground' : ''} peer-disabled:cursor-not-allowed peer-disabled:opacity-70`}
+                className={`text-sm font-medium leading-none ${!paymentReceived || !productReady || !labelGenerated || !productPosted ? 'text-muted-foreground' : ''} peer-disabled:cursor-not-allowed peer-disabled:opacity-70`}
               >
                 Rastreio Finalizado
               </label>
@@ -197,7 +236,14 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
                 <TableBody>
                   {client.purchases.map((purchase) => (
                     <TableRow key={purchase.id}>
-                      <TableCell className="font-medium">{purchase.productName}</TableCell>
+                      <TableCell className="font-medium">
+                        {purchase.productName}
+                        {purchase.observations && (
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Observações: {purchase.observations}
+                          </p>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right">{purchase.quantity}</TableCell>
                       <TableCell className="text-right">{formatCurrency(purchase.unitPrice)}</TableCell>
                       <TableCell className="text-right">{formatCurrency(purchase.quantity * purchase.unitPrice)}</TableCell>

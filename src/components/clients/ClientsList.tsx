@@ -68,9 +68,11 @@ export default function ClientsList({ clients, showStatus = false, title, descri
                   <TableHead>Telefone</TableHead>
                   {showStatus && (
                     <>
-                      <TableHead className="hidden md:table-cell">Etiqueta</TableHead>
-                      <TableHead className="hidden md:table-cell">Postado</TableHead>
-                      <TableHead className="hidden md:table-cell">Finalizado</TableHead>
+                      <TableHead className="hidden xl:table-cell">Pago</TableHead>
+                      <TableHead className="hidden xl:table-cell">Pronto</TableHead>
+                      <TableHead className="hidden xl:table-cell">Etiqueta</TableHead>
+                      <TableHead className="hidden xl:table-cell">Postado</TableHead>
+                      <TableHead className="hidden xl:table-cell">Finalizado</TableHead>
                     </>
                   )}
                   <TableHead className="text-right">Total</TableHead>
@@ -85,17 +87,27 @@ export default function ClientsList({ clients, showStatus = false, title, descri
                     
                     {showStatus && (
                       <>
-                        <TableCell className="hidden md:table-cell">
+                        <TableCell className="hidden xl:table-cell">
+                          <Badge variant={client.paymentReceived ? "secondary" : "outline"}>
+                            {client.paymentReceived ? "Sim" : "Não"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="hidden xl:table-cell">
+                          <Badge variant={client.productReady ? "secondary" : "outline"}>
+                            {client.productReady ? "Sim" : "Não"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="hidden xl:table-cell">
                           <Badge variant={client.labelGenerated ? "secondary" : "outline"}>
                             {client.labelGenerated ? "Sim" : "Não"}
                           </Badge>
                         </TableCell>
-                        <TableCell className="hidden md:table-cell">
+                        <TableCell className="hidden xl:table-cell">
                           <Badge variant={client.productPosted ? "secondary" : "outline"}>
                             {client.productPosted ? "Sim" : "Não"}
                           </Badge>
                         </TableCell>
-                        <TableCell className="hidden md:table-cell">
+                        <TableCell className="hidden xl:table-cell">
                           <Badge variant={client.trackingFinalized ? "secondary" : "outline"}>
                             {client.trackingFinalized ? "Sim" : "Não"}
                           </Badge>

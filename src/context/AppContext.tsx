@@ -1,3 +1,4 @@
+
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { Client, Product, Purchase, ClientWithDetails, ShippingMethod } from "@/models/types";
 

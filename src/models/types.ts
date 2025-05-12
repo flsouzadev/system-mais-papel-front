@@ -34,6 +34,8 @@ export interface Client {
   name: string;
   phone: string;
   shippingMethod: ShippingMethod;
+  paymentReceived: boolean;
+  productReady: boolean;
   labelGenerated: boolean;
   productPosted: boolean;
   trackingFinalized: boolean;
@@ -49,6 +51,7 @@ export interface Purchase {
   productName: string;
   quantity: number;
   unitPrice: number;
+  observations?: string; // New field for product observations
 }
 
 export interface ClientWithDetails extends Client {

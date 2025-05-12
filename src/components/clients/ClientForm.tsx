@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { X, Plus, Package, MapPin, Calendar } from "lucide-react";
 import { BetelDeliveryDay, ShippingMethod } from "@/models/types";
@@ -24,7 +25,8 @@ const formSchema = z.object({
     z.object({
       productId: z.string().min(1, "Produto é obrigatório"),
       quantity: z.string().refine(val => !isNaN(Number(val)) && Number(val) > 0, "Quantidade deve ser um número positivo"),
-      unitPrice: z.number()
+      unitPrice: z.number(),
+      observations: z.string().optional()
     })
   ).min(1, "Selecione pelo menos um produto"),
   // Correios shipping details
@@ -56,7 +58,7 @@ export default function ClientForm() {
       name: "",
       phone: "",
       shippingMethod: "Betel" as ShippingMethod,
-      purchases: [{ productId: "", quantity: "1", unitPrice: 0 }],
+      purchases: [{ productId: "", quantity: "1", unitPrice: 0, observations: "" }],
       cep: "",
       address: "",
       city: "",
@@ -120,7 +122,8 @@ export default function ClientForm() {
     const purchases = data.purchases.map(purchase => ({
       productId: purchase.productId,
       quantity: parseInt(purchase.quantity),
-      unitPrice: purchase.unitPrice
+      unitPrice: purchase.unitPrice,
+      observations: purchase.observations || ""
     }));
 
     // Create shipping details based on shipping method
@@ -154,6 +157,8 @@ export default function ClientForm() {
         name: data.name,
         phone: data.phone,
         shippingMethod: data.shippingMethod,
+        paymentReceived: true, // Default to true as mentioned by user
+        productReady: false,
         labelGenerated: false,
         productPosted: false,
         trackingFinalized: false,
@@ -478,7 +483,7 @@ export default function ClientForm() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => append({ productId: "", quantity: "1", unitPrice: 0 })}
+                  onClick={() => append({ productId: "", quantity: "1", unitPrice: 0, observations: "" })}
                 >
                   <Plus className="h-4 w-4 mr-1" /> Adicionar produto
                 </Button>
@@ -491,63 +496,101 @@ export default function ClientForm() {
               )}
 
               {fields.map((field, index) => (
-                <div key={field.id} className="grid grid-cols-[1fr_auto_auto] gap-2 items-end mb-3">
+                <div key={field.id} className="grid grid-cols-1 gap-2 items-end mb-6 border-b pb-4">
+                  <div className="grid grid-cols-[1fr_auto_auto] gap-2 items-end mb-3">
+                    <div className="space-y-2">
+                      <FormField
+                        control={form.control}
+                        name={`purchases.${index}.productId`}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel className={index !== 0 ? "sr-only" : undefined}>
+                              Produto
+                            </FormLabel>
+                            <Select
+                              onValueChange={(value) => {
+                                field.onChange(value);
+                                handleProductChange(index, value);
+                              }}
+                              value={field.value}
+                            >
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue placeholder="Selecione um produto" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {products.map(product => (
+                                  <SelectItem key={product.id} value={product.id}>
+                                    {product.name} - R$ {product.price.toFixed(2)}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+
+                    <div className="space-y-2 w-20">
+                      <FormField
+                        control={form.control}
+                        name={`purchases.${index}.quantity`}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel className={index !== 0 ? "sr-only" : undefined}>
+                              Qtd.
+                            </FormLabel>
+                            <FormControl>
+                              <Input 
+                                {...field} 
+                                type="number" 
+                                min="1" 
+                                onChange={(e) => {
+                                  // Allow only positive integers
+                                  const value = e.target.value.replace(/[^0-9]/g, '');
+                                  if (value === '' || parseInt(value) > 0) {
+                                    field.onChange(value);
+                                  }
+                                }}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="mb-2"
+                      onClick={() => fields.length > 1 && remove(index)}
+                      disabled={fields.length <= 1}
+                    >
+                      <X className="h-4 w-4" />
+                      <span className="sr-only">Remover produto</span>
+                    </Button>
+                  </div>
+                  
+                  {/* Observations field */}
                   <div className="space-y-2">
                     <FormField
                       control={form.control}
-                      name={`purchases.${index}.productId`}
+                      name={`purchases.${index}.observations`}
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel className={index !== 0 ? "sr-only" : undefined}>
-                            Produto
-                          </FormLabel>
-                          <Select
-                            onValueChange={(value) => {
-                              field.onChange(value);
-                              handleProductChange(index, value);
-                            }}
-                            value={field.value}
-                          >
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Selecione um produto" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {products.map(product => (
-                                <SelectItem key={product.id} value={product.id}>
-                                  {product.name} - R$ {product.price.toFixed(2)}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-
-                  <div className="space-y-2 w-20">
-                    <FormField
-                      control={form.control}
-                      name={`purchases.${index}.quantity`}
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className={index !== 0 ? "sr-only" : undefined}>
-                            Qtd.
+                            Observações
                           </FormLabel>
                           <FormControl>
-                            <Input 
+                            <Textarea 
                               {...field} 
-                              type="number" 
-                              min="1" 
-                              onChange={(e) => {
-                                // Allow only positive integers
-                                const value = e.target.value.replace(/[^0-9]/g, '');
-                                if (value === '' || parseInt(value) > 0) {
-                                  field.onChange(value);
-                                }
-                              }}
+                              placeholder="Observações sobre o produto (opcional)"
+                              className="resize-none"
+                              rows={2}
                             />
                           </FormControl>
                           <FormMessage />
@@ -555,18 +598,6 @@ export default function ClientForm() {
                       )}
                     />
                   </div>
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="mb-2"
-                    onClick={() => fields.length > 1 && remove(index)}
-                    disabled={fields.length <= 1}
-                  >
-                    <X className="h-4 w-4" />
-                    <span className="sr-only">Remover produto</span>
-                  </Button>
                 </div>
               ))}
               <FormMessage>{form.formState.errors.purchases?.message}</FormMessage>

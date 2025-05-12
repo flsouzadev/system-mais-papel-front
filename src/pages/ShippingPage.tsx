@@ -24,7 +24,7 @@ export default function ShippingPage() {
   
   // Filter clients that are not complete (all status fields are not true)
   const pendingClients = clients.filter(
-    client => !(client.labelGenerated && client.productPosted && client.trackingFinalized)
+    client => !(client.paymentReceived && client.productReady && client.labelGenerated && client.productPosted && client.trackingFinalized)
   );
   
   return (

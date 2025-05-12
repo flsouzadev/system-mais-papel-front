@@ -10,7 +10,7 @@ export default function ClientsPage() {
   
   // Filter out clients with all statuses completed
   const activeClients = clients.filter(
-    client => !(client.labelGenerated && client.productPosted && client.trackingFinalized)
+    client => !(client.paymentReceived && client.productReady && client.labelGenerated && client.productPosted && client.trackingFinalized)
   );
   
   return (
