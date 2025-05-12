@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAppContext } from "@/context/AppContext";
 import { ClientWithDetails, BetelShippingDetails, CorreiosShippingDetails } from "@/models/types";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +22,17 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
   const [labelGenerated, setLabelGenerated] = useState(client.labelGenerated);
   const [productPosted, setProductPosted] = useState(client.productPosted);
   const [trackingFinalized, setTrackingFinalized] = useState(client.trackingFinalized);
+  const [hasChanges, setHasChanges] = useState(false);
+
+  // Track changes to checkboxes
+  useEffect(() => {
+    const changed = 
+      labelGenerated !== client.labelGenerated || 
+      productPosted !== client.productPosted || 
+      trackingFinalized !== client.trackingFinalized;
+    
+    setHasChanges(changed);
+  }, [labelGenerated, productPosted, trackingFinalized, client]);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('pt-BR', {
@@ -42,7 +53,7 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
     updateClient(updatedClient);
     toast.success("Status do cliente atualizado com sucesso");
     
-    // Navigate back to the appropriate shipping method list
+    // Navigate back to the appropriate location
     if (updatedClient.labelGenerated && updatedClient.productPosted && updatedClient.trackingFinalized) {
       navigate("/finalizados");
     } else {
@@ -142,9 +153,13 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
               <Checkbox 
                 id="productPosted" 
                 checked={productPosted}
+                disabled={!client.labelGenerated}
                 onCheckedChange={(checked) => setProductPosted(checked === true)}
               />
-              <label htmlFor="productPosted" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+              <label 
+                htmlFor="productPosted" 
+                className={`text-sm font-medium leading-none ${!client.labelGenerated ? 'text-muted-foreground' : ''} peer-disabled:cursor-not-allowed peer-disabled:opacity-70`}
+              >
                 Produto Postado
               </label>
             </div>
@@ -152,9 +167,13 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
               <Checkbox 
                 id="trackingFinalized" 
                 checked={trackingFinalized}
+                disabled={!client.labelGenerated || !client.productPosted}
                 onCheckedChange={(checked) => setTrackingFinalized(checked === true)}
               />
-              <label htmlFor="trackingFinalized" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+              <label 
+                htmlFor="trackingFinalized" 
+                className={`text-sm font-medium leading-none ${!client.labelGenerated || !client.productPosted ? 'text-muted-foreground' : ''} peer-disabled:cursor-not-allowed peer-disabled:opacity-70`}
+              >
                 Rastreio Finalizado
               </label>
             </div>
@@ -208,7 +227,10 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
           >
             Voltar
           </Button>
-          <Button onClick={handleStatusUpdate}>
+          <Button 
+            onClick={handleStatusUpdate}
+            disabled={!hasChanges}
+          >
             Salvar Alterações
           </Button>
         </CardFooter>
