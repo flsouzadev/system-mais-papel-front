@@ -39,7 +39,7 @@ export interface Client {
   trackingFinalized: boolean;
   purchases: Purchase[];
   shippingDetails?: CorreiosShippingDetails | BetelShippingDetails;
-  createdAt: string; // Add createdAt field for date filtering
+  createdAt: string; // Date when client was created
 }
 
 export interface Purchase {

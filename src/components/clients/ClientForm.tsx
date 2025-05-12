@@ -145,7 +145,10 @@ export default function ClientForm() {
       };
     }
 
-    // Add client with parsed data
+    // Set the current date and time as the creation date
+    const now = new Date();
+
+    // Add client with parsed data and current date
     addClient(
       {
         name: data.name,
@@ -155,7 +158,7 @@ export default function ClientForm() {
         productPosted: false,
         trackingFinalized: false,
         shippingDetails,
-        createdAt: new Date().toISOString(),
+        createdAt: now.toISOString(), // Use current date/time
       },
       purchases
     );

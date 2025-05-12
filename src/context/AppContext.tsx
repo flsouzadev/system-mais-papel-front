@@ -1,4 +1,3 @@
-
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { Client, Product, Purchase, ClientWithDetails, ShippingMethod } from "@/models/types";
 
@@ -92,11 +91,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       };
     });
     
+    // Always ensure we have a creation date
+    const now = new Date();
+    const createdAt = clientData.createdAt || now.toISOString();
+    
     const newClient: Client = {
       id: clientId,
       ...clientData,
       purchases,
-      createdAt: clientData.createdAt || new Date().toISOString() // Ensure createdAt exists
+      createdAt // Ensure createdAt is always set
     };
     
     setClients(prev => [...prev, newClient]);
