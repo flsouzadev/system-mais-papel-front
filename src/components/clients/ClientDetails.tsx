@@ -1,7 +1,7 @@
 
 import { useState } from "react";
 import { useAppContext } from "@/context/AppContext";
-import { ClientWithDetails } from "@/models/types";
+import { ClientWithDetails, BetelShippingDetails, CorreiosShippingDetails } from "@/models/types";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -63,6 +63,54 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
     }
   };
 
+  // Render address details based on shipping method
+  const renderShippingDetails = () => {
+    if (!client.shippingDetails) return null;
+
+    if (client.shippingMethod === "Correios") {
+      const details = client.shippingDetails as CorreiosShippingDetails;
+      return (
+        <div className="mt-4 space-y-3 border rounded-md p-4">
+          <h4 className="font-medium">Endereço para Envio</h4>
+          <div className="grid gap-1 text-sm">
+            <p><span className="font-medium">CEP:</span> {details.cep}</p>
+            <p><span className="font-medium">Endereço:</span> {details.address}</p>
+            <p><span className="font-medium">Cidade:</span> {details.city}</p>
+            <p><span className="font-medium">Estado:</span> {details.state}</p>
+            <p><span className="font-medium">Custo de envio:</span> {formatCurrency(details.shippingCost)}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-4 mt-2">
+            <div>
+              <h5 className="text-sm font-medium">Dimensões</h5>
+              <div className="grid gap-1 text-sm mt-1">
+                <p><span className="font-medium">Altura:</span> {details.packageHeight} cm</p>
+                <p><span className="font-medium">Comprimento:</span> {details.packageLength} cm</p>
+                <p><span className="font-medium">Largura:</span> {details.packageWidth} cm</p>
+              </div>
+            </div>
+            <div>
+              <h5 className="text-sm font-medium">Peso</h5>
+              <p className="text-sm mt-1"><span className="font-medium">Peso:</span> {details.packageWeight} kg</p>
+            </div>
+          </div>
+        </div>
+      );
+    } else if (client.shippingMethod === "Betel") {
+      const details = client.shippingDetails as BetelShippingDetails;
+      return (
+        <div className="mt-4 space-y-3 border rounded-md p-4">
+          <h4 className="font-medium">Informações para Entrega Betel</h4>
+          <div className="grid gap-1 text-sm">
+            <p><span className="font-medium">Dia da Entrega:</span> {details.deliveryDay}</p>
+            <p><span className="font-medium">Data da Entrega:</span> {details.deliveryDate}</p>
+          </div>
+        </div>
+      );
+    }
+    
+    return null;
+  };
+
   return (
     <div className="space-y-6">
       <Card>
@@ -111,6 +159,9 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
               </label>
             </div>
           </div>
+          
+          {/* Display Shipping Details */}
+          {renderShippingDetails()}
           
           <div>
             <h3 className="font-semibold mb-2">Produtos comprados</h3>
