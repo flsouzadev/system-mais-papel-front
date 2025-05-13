@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { useNavigate } from "react-router-dom";
 
 const formSchema = z.object({
   name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
@@ -20,6 +21,7 @@ type FormValues = z.infer<typeof formSchema>;
 export default function ProductForm() {
   const { addProduct } = useAppContext();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const navigate = useNavigate();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -29,19 +31,25 @@ export default function ProductForm() {
     }
   });
 
-  const onSubmit = (data: FormValues) => {
+  const onSubmit = async (data: FormValues) => {
     setIsSubmitting(true);
 
-    // Add product with parsed price
-    addProduct({
-      name: data.name,
-      price: parseFloat(data.price)
-    });
+    try {
+      // Add product with parsed price
+      await addProduct({
+        name: data.name,
+        price: parseFloat(data.price)
+      });
 
-    // Reset form and show success toast
-    form.reset();
-    toast.success("Produto cadastrado com sucesso");
-    setIsSubmitting(false);
+      // Reset form and show success toast
+      form.reset();
+      toast.success("Produto cadastrado com sucesso");
+      navigate("/produtos");
+    } catch (error) {
+      // Error is handled in the AppContext
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -92,13 +100,21 @@ export default function ProductForm() {
               )}
             />
 
-            <Button 
-              type="submit" 
-              className="w-full"
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? "Cadastrando..." : "Cadastrar Produto"}
-            </Button>
+            <div className="flex justify-between">
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => navigate("/produtos")}
+              >
+                Cancelar
+              </Button>
+              <Button 
+                type="submit" 
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "Cadastrando..." : "Cadastrar Produto"}
+              </Button>
+            </div>
           </form>
         </Form>
       </CardContent>

@@ -9,7 +9,205 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
-      [_ in never]: never
+      betel_shipping_details: {
+        Row: {
+          client_id: string | null
+          delivery_date: string
+          delivery_day: string
+          id: string
+          user_id: string | null
+        }
+        Insert: {
+          client_id?: string | null
+          delivery_date: string
+          delivery_day: string
+          id?: string
+          user_id?: string | null
+        }
+        Update: {
+          client_id?: string | null
+          delivery_date?: string
+          delivery_day?: string
+          id?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "betel_shipping_details_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clients: {
+        Row: {
+          created_at: string | null
+          id: string
+          label_generated: boolean | null
+          name: string
+          payment_received: boolean | null
+          phone: string
+          product_posted: boolean | null
+          product_ready: boolean | null
+          shipping_method: string
+          tracking_finalized: boolean | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          label_generated?: boolean | null
+          name: string
+          payment_received?: boolean | null
+          phone: string
+          product_posted?: boolean | null
+          product_ready?: boolean | null
+          shipping_method: string
+          tracking_finalized?: boolean | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          label_generated?: boolean | null
+          name?: string
+          payment_received?: boolean | null
+          phone?: string
+          product_posted?: boolean | null
+          product_ready?: boolean | null
+          shipping_method?: string
+          tracking_finalized?: boolean | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      correios_shipping_details: {
+        Row: {
+          address: string
+          cep: string
+          city: string
+          client_id: string | null
+          id: string
+          package_height: number | null
+          package_length: number | null
+          package_weight: number | null
+          package_width: number | null
+          shipping_cost: number | null
+          state: string
+          user_id: string | null
+        }
+        Insert: {
+          address: string
+          cep: string
+          city: string
+          client_id?: string | null
+          id?: string
+          package_height?: number | null
+          package_length?: number | null
+          package_weight?: number | null
+          package_width?: number | null
+          shipping_cost?: number | null
+          state: string
+          user_id?: string | null
+        }
+        Update: {
+          address?: string
+          cep?: string
+          city?: string
+          client_id?: string | null
+          id?: string
+          package_height?: number | null
+          package_length?: number | null
+          package_weight?: number | null
+          package_width?: number | null
+          shipping_cost?: number | null
+          state?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "correios_shipping_details_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      products: {
+        Row: {
+          created_at: string | null
+          id: string
+          name: string
+          price: number
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          name: string
+          price: number
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          name?: string
+          price?: number
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      purchases: {
+        Row: {
+          client_id: string | null
+          id: string
+          observations: string | null
+          product_id: string | null
+          product_name: string
+          quantity: number
+          unit_price: number
+          user_id: string | null
+        }
+        Insert: {
+          client_id?: string | null
+          id?: string
+          observations?: string | null
+          product_id?: string | null
+          product_name: string
+          quantity: number
+          unit_price: number
+          user_id?: string | null
+        }
+        Update: {
+          client_id?: string | null
+          id?: string
+          observations?: string | null
+          product_id?: string | null
+          product_name?: string
+          quantity?: number
+          unit_price?: number
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchases_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchases_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
