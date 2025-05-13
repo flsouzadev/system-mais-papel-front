@@ -1,6 +1,6 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Outlet } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppProvider } from "./context/AppContext";
@@ -36,7 +36,11 @@ const App = () => (
               
               {/* Rotas protegidas */}
               <Route element={<ProtectedRoute />}>
-                <Route element={<MainLayoutWithUser />}>
+                <Route element={
+                  <MainLayoutWithUser>
+                    <Outlet />
+                  </MainLayoutWithUser>
+                }>
                   <Route path="/" element={<Index />} />
                   
                   {/* Product Routes */}

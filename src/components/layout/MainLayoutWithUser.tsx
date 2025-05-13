@@ -3,7 +3,7 @@ import { useState } from "react";
 import Sidebar from "./Sidebar";
 import { Button } from "@/components/ui/button";
 import { Menu } from "lucide-react";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useMobile } from "@/hooks/use-mobile";
 import { UserNav } from "./UserNav";
 
 interface MainLayoutProps {
@@ -12,7 +12,7 @@ interface MainLayoutProps {
 
 export default function MainLayoutWithUser({ children }: MainLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const isMobile = useIsMobile();
+  const isMobile = useMobile();
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -24,7 +24,7 @@ export default function MainLayoutWithUser({ children }: MainLayoutProps) {
           }`}
         >
           <div className="h-full w-64 p-4 bg-background border-r">
-            <Sidebar onClose={() => setSidebarOpen(false)} />
+            <Sidebar />
           </div>
         </div>
       )}

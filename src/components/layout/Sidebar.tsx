@@ -15,6 +15,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 
+interface SidebarProps {
+  onClose?: () => void; // Tornando a prop opcional
+}
+
 const navItems = [
   {
     title: "Dashboard",
@@ -58,12 +62,18 @@ const navItems = [
   },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ onClose }: SidebarProps) {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
 
   const toggleSidebar = () => {
     setIsOpen(!isOpen);
+  };
+
+  const handleNavItemClick = () => {
+    if (onClose) {
+      onClose();
+    }
   };
 
   return (
@@ -94,7 +104,7 @@ export default function Sidebar() {
               <Link
                 key={item.href}
                 to={item.href}
-                onClick={() => setIsOpen(false)}
+                onClick={handleNavItemClick}
                 className={cn(
                   "flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-colors",
                   location.pathname === item.href || 
@@ -115,7 +125,10 @@ export default function Sidebar() {
       {isOpen && (
         <div 
           className="fixed inset-0 z-30 bg-black/30 lg:hidden"
-          onClick={toggleSidebar}
+          onClick={() => {
+            toggleSidebar();
+            if (onClose) onClose();
+          }}
         />
       )}
     </>
