@@ -97,8 +97,31 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             
           if (purchasesError) {
             console.error("Erro ao carregar compras:", purchasesError);
-            return { ...client, purchases: [] };
+            return { 
+              id: client.id,
+              name: client.name,
+              phone: client.phone,
+              shippingMethod: client.shipping_method as ShippingMethod,
+              paymentReceived: client.payment_received || false,
+              productReady: client.product_ready || false,
+              labelGenerated: client.label_generated || false,
+              productPosted: client.product_posted || false,
+              trackingFinalized: client.tracking_finalized || false,
+              purchases: [],
+              createdAt: client.created_at || new Date().toISOString()
+            };
           }
+          
+          // Mapear dados do banco para o formato da aplicação
+          const purchases = (purchasesData || []).map(p => ({
+            id: p.id,
+            clientId: p.client_id,
+            productId: p.product_id,
+            productName: p.product_name,
+            quantity: p.quantity,
+            unitPrice: p.unit_price,
+            observations: p.observations || null
+          }));
           
           // Obter detalhes de envio, se houver
           let shippingDetails = undefined;
@@ -145,19 +168,19 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             name: client.name,
             phone: client.phone,
             shippingMethod: client.shipping_method as ShippingMethod,
-            paymentReceived: client.payment_received,
-            productReady: client.product_ready,
-            labelGenerated: client.label_generated,
-            productPosted: client.product_posted,
-            trackingFinalized: client.tracking_finalized,
-            purchases: purchasesData || [],
+            paymentReceived: client.payment_received || false,
+            productReady: client.product_ready || false,
+            labelGenerated: client.label_generated || false,
+            productPosted: client.product_posted || false,
+            trackingFinalized: client.tracking_finalized || false,
+            purchases: purchases,
             shippingDetails,
-            createdAt: client.created_at
+            createdAt: client.created_at || new Date().toISOString()
           };
         })
       );
       
-      return clientsWithPurchases;
+      return clientsWithPurchases as Client[];
     },
     enabled: !!user,
   });

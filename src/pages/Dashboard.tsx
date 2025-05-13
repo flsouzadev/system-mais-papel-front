@@ -1,7 +1,7 @@
 
 import DashboardCards from "@/components/dashboard/DashboardCards";
 import ShippingStatusCards from "@/components/dashboard/ShippingStatusCards";
-import { useAppContext } from "@/context/AuthContext";
+import { useAppContext } from "@/context/AppContext";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const Dashboard = () => {
