@@ -17,6 +17,9 @@ interface AppContextType {
   getFinishedClients: () => ClientWithDetails[];
   getClientsByDateRange: (startDate: string, endDate: string) => ClientWithDetails[];
   isLoading: boolean;
+  deleteClient: (clientId: string) => Promise<void>;
+  deleteProduct: (productId: string) => Promise<void>;
+  editProduct: (productId: string, values: { name: string; price: number }) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -214,6 +217,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     if (
       client.shippingMethod === "Correios" &&
       client.shippingDetails &&
+      "shippingCost" in client.shippingDetails &&
       typeof client.shippingDetails.shippingCost === "number"
     ) {
       commissionBase -= client.shippingDetails.shippingCost;

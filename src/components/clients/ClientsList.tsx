@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { useAppContext } from "@/context/AppContext";
 import { Link } from "react-router-dom";
@@ -35,6 +36,12 @@ export default function ClientsList({ clients, showStatus = false, title, descri
       style: 'currency',
       currency: 'BRL'
     }).format(value);
+  };
+
+  // Função de deletar cliente
+  const handleDelete = async (clientId: string) => {
+    await deleteClient(clientId);
+    setConfirmId(null);
   };
 
   return (

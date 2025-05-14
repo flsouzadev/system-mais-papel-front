@@ -33,13 +33,11 @@ export default function EditProductDialog({ open, productId, onClose }: {
         <DialogTitle>Editar Produto</DialogTitle>
         <div className="space-y-4">
           <Input
-            label="Nome"
             placeholder="Nome do produto"
             value={name}
             onChange={e => setName(e.target.value)}
           />
           <Input
-            label="Preço"
             type="number"
             placeholder="Preço"
             value={price}
