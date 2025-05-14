@@ -1,659 +1,486 @@
-import { useState } from "react";
-import { useForm, useFieldArray, Controller } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { useState, useEffect } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { useAppContext } from "@/context/AppContext";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "sonner";
-import { X, Plus, Package, MapPin, Calendar } from "lucide-react";
 import { BetelDeliveryDay, ShippingMethod } from "@/models/types";
-import { useNavigate } from "react-router-dom";
-
-const formSchema = z.object({
-  name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
-  phone: z.string().min(8, "Telefone inválido"),
-  shippingMethod: z.enum(["Betel", "Correios", "Retirada Tatuí"] as const),
-  purchases: z.array(
-    z.object({
-      productId: z.string().min(1, "Produto é obrigatório"),
-      quantity: z.string().refine(val => !isNaN(Number(val)) && Number(val) > 0, "Quantidade deve ser um número positivo"),
-      unitPrice: z.number(),
-      observations: z.string().optional()
-    })
-  ).min(1, "Selecione pelo menos um produto"),
-  // Correios shipping details
-  cep: z.string().optional(),
-  address: z.string().optional(),
-  number: z.string().optional(),        // NOVO campo
-  complement: z.string().optional(),    // NOVO campo
-  neighborhood: z.string().optional(),  // NOVO campo
-  city: z.string().optional(),
-  state: z.string().optional(),
-  shippingCost: z.string().optional(),
-  packageHeight: z.string().optional(),
-  packageLength: z.string().optional(),
-  packageWidth: z.string().optional(),
-  packageWeight: z.string().optional(),
-  // Betel shipping details
-  deliveryDay: z.enum(["Segunda-feira", "Terça-feira", "Quarta-feira"] as const).optional(),
-  deliveryDate: z.string().optional(),
-});
-
-type FormValues = z.infer<typeof formSchema>;
+import { toast } from "sonner";
+import MaskedPhoneInput from "./MaskedPhoneInput";
+import ClientFilesUpload from "./ClientFilesUpload";
+import ClientFilesList from "./ClientFilesList";
+import CorreiosDetailsInputs from "./CorreiosDetailsInputs";
 
 export default function ClientForm() {
-  const { products, addClient } = useAppContext();
   const navigate = useNavigate();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isFetchingCep, setIsFetchingCep] = useState(false);
-
-  const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      name: "",
-      phone: "",
-      shippingMethod: "Betel" as ShippingMethod,
-      purchases: [{ productId: "", quantity: "1", unitPrice: 0, observations: "" }],
-      cep: "",
-      address: "",
-      number: "",
-      complement: "",
-      neighborhood: "",
-      city: "",
-      state: "",
-      shippingCost: "",
-      packageHeight: "",
-      packageLength: "",
-      packageWidth: "",
-      packageWeight: "",
-      deliveryDay: "Segunda-feira" as BetelDeliveryDay,
-      deliveryDate: ""
-    }
+  const { clientId } = useParams<{ clientId: string }>();
+  const { products, getClientById, addClient, updateClient } = useAppContext();
+  
+  // Form state
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [shippingMethod, setShippingMethod] = useState<ShippingMethod>("Betel");
+  const [paymentReceived, setPaymentReceived] = useState(false);
+  const [productReady, setProductReady] = useState(false);
+  const [labelGenerated, setLabelGenerated] = useState(false);
+  const [productPosted, setProductPosted] = useState(false);
+  const [trackingFinalized, setTrackingFinalized] = useState(false);
+  
+  // Betel shipping details
+  const [deliveryDay, setDeliveryDay] = useState<BetelDeliveryDay>("Segunda-feira");
+  const [deliveryDate, setDeliveryDate] = useState("");
+  
+  // Correios shipping details
+  const [correiosDetails, setCorreiosDetails] = useState({
+    address: "",
+    number: "",
+    complement: "",
+    neighborhood: "",
+    city: "",
+    state: "",
+    cep: "",
+    shippingCost: 0,
+    packageHeight: 0,
+    packageLength: 0,
+    packageWidth: 0,
+    packageWeight: 0
   });
-
-  const { fields, append, remove } = useFieldArray({
-    control: form.control,
-    name: "purchases"
-  });
-
-  const shippingMethod = form.watch("shippingMethod");
-
-  // Update unit price when product changes
-  const handleProductChange = (index: number, productId: string) => {
-    const product = products.find(p => p.id === productId);
-    if (product) {
-      const currentPurchases = form.getValues("purchases");
-      currentPurchases[index].unitPrice = product.price;
-      form.setValue("purchases", currentPurchases);
-    }
-  };
-
-  // Fetch address from CEP
-  const fetchAddressByCep = async (cep: string) => {
-    if (!cep || cep.length < 8) return;
-    
-    setIsFetchingCep(true);
-    try {
-      const formattedCep = cep.replace(/\D/g, '');
-      const response = await fetch(`https://viacep.com.br/ws/${formattedCep}/json/`);
-      const data = await response.json();
-      
-      if (!data.erro) {
-        form.setValue("address", `${data.logradouro}${data.complemento ? `, ${data.complemento}` : ''}`);
-        form.setValue("city", data.localidade);
-        form.setValue("state", data.uf);
-      } else {
-        toast.error("CEP não encontrado");
+  
+  // Purchases
+  const [purchases, setPurchases] = useState<Array<{
+    productId: string;
+    quantity: number;
+    unitPrice: number;
+    observations?: string;
+  }>>([{ productId: "", quantity: 1, unitPrice: 0 }]);
+  
+  // Load client data if editing
+  useEffect(() => {
+    if (clientId) {
+      const client = getClientById(clientId);
+      if (client) {
+        setName(client.name);
+        setPhone(client.phone);
+        setShippingMethod(client.shippingMethod);
+        setPaymentReceived(client.paymentReceived);
+        setProductReady(client.productReady);
+        setLabelGenerated(client.labelGenerated);
+        setProductPosted(client.productPosted);
+        setTrackingFinalized(client.trackingFinalized);
+        
+        // Set shipping details based on shipping method
+        if (client.shippingMethod === "Betel" && client.shippingDetails) {
+          const betelDetails = client.shippingDetails as any;
+          setDeliveryDay(betelDetails.deliveryDay);
+          setDeliveryDate(betelDetails.deliveryDate);
+        } else if (client.shippingMethod === "Correios" && client.shippingDetails) {
+          const correiosDetails = client.shippingDetails as any;
+          setCorreiosDetails({
+            address: correiosDetails.address || "",
+            number: "",  // New field
+            complement: "", // New field
+            neighborhood: "", // New field
+            city: correiosDetails.city || "",
+            state: correiosDetails.state || "",
+            cep: correiosDetails.cep || "",
+            shippingCost: correiosDetails.shippingCost || 0,
+            packageHeight: correiosDetails.packageHeight || 0,
+            packageLength: correiosDetails.packageLength || 0,
+            packageWidth: correiosDetails.packageWidth || 0,
+            packageWeight: correiosDetails.packageWeight || 0
+          });
+        }
+        
+        // Set purchases
+        if (client.purchases.length > 0) {
+          setPurchases(client.purchases.map(p => ({
+            productId: p.productId,
+            quantity: p.quantity,
+            unitPrice: p.unitPrice,
+            observations: p.observations
+          })));
+        }
       }
+    }
+  }, [clientId, getClientById]);
+  
+  // Handle shipping method change
+  const handleShippingMethodChange = (value: string) => {
+    setShippingMethod(value as ShippingMethod);
+  };
+  
+  // Handle purchase changes
+  const handlePurchaseChange = (index: number, field: string, value: any) => {
+    const updatedPurchases = [...purchases];
+    
+    if (field === "productId") {
+      const product = products.find(p => p.id === value);
+      if (product) {
+        updatedPurchases[index] = {
+          ...updatedPurchases[index],
+          [field]: value,
+          unitPrice: product.price
+        };
+      } else {
+        updatedPurchases[index] = {
+          ...updatedPurchases[index],
+          [field]: value
+        };
+      }
+    } else {
+      updatedPurchases[index] = {
+        ...updatedPurchases[index],
+        [field]: value
+      };
+    }
+    
+    setPurchases(updatedPurchases);
+  };
+  
+  // Add new purchase
+  const handleAddPurchase = () => {
+    setPurchases([...purchases, { productId: "", quantity: 1, unitPrice: 0 }]);
+  };
+  
+  // Remove purchase
+  const handleRemovePurchase = (index: number) => {
+    if (purchases.length > 1) {
+      const updatedPurchases = [...purchases];
+      updatedPurchases.splice(index, 1);
+      setPurchases(updatedPurchases);
+    }
+  };
+  
+  // Handle form submission
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    // Validate form
+    if (!name || !phone || !shippingMethod) {
+      toast.error("Por favor, preencha todos os campos obrigatórios.");
+      return;
+    }
+    
+    // Validate purchases
+    for (const purchase of purchases) {
+      if (!purchase.productId || purchase.quantity <= 0 || purchase.unitPrice <= 0) {
+        toast.error("Por favor, preencha corretamente todos os produtos.");
+        return;
+      }
+    }
+    
+    try {
+      // Prepare shipping details based on shipping method
+      let shippingDetails: any = undefined;
+      
+      if (shippingMethod === "Betel") {
+        shippingDetails = {
+          deliveryDay,
+          deliveryDate
+        };
+      } else if (shippingMethod === "Correios") {
+        // Combine address with number, complement and neighborhood
+        const fullAddress = `${correiosDetails.address}, ${correiosDetails.number}${
+          correiosDetails.complement ? `, ${correiosDetails.complement}` : ''
+        }${correiosDetails.neighborhood ? `, ${correiosDetails.neighborhood}` : ''}`;
+        
+        shippingDetails = {
+          cep: correiosDetails.cep,
+          address: fullAddress,
+          city: correiosDetails.city,
+          state: correiosDetails.state,
+          shippingCost: correiosDetails.shippingCost,
+          packageHeight: correiosDetails.packageHeight,
+          packageLength: correiosDetails.packageLength,
+          packageWidth: correiosDetails.packageWidth,
+          packageWeight: correiosDetails.packageWeight
+        };
+      }
+      
+      if (clientId) {
+        // Update existing client
+        const client = getClientById(clientId);
+        if (client) {
+          await updateClient({
+            ...client,
+            name,
+            phone,
+            shippingMethod,
+            paymentReceived,
+            productReady,
+            labelGenerated,
+            productPosted,
+            trackingFinalized,
+            shippingDetails,
+            purchases: purchases.map(p => ({
+              ...p,
+              id: client.purchases.find(cp => cp.productId === p.productId)?.id || "",
+              clientId: client.id,
+              productName: products.find(prod => prod.id === p.productId)?.name || ""
+            }))
+          });
+          toast.success("Cliente atualizado com sucesso!");
+        }
+      } else {
+        // Add new client
+        await addClient(
+          {
+            name,
+            phone,
+            shippingMethod,
+            paymentReceived,
+            productReady,
+            labelGenerated,
+            productPosted,
+            trackingFinalized,
+            shippingDetails
+          },
+          purchases
+        );
+        toast.success("Cliente adicionado com sucesso!");
+      }
+      
+      // Navigate back to clients list
+      navigate("/clientes");
     } catch (error) {
-      console.error("Error fetching CEP:", error);
-      toast.error("Erro ao buscar o CEP");
-    } finally {
-      setIsFetchingCep(false);
+      toast.error("Erro ao salvar cliente. Por favor, tente novamente.");
+      console.error(error);
     }
   };
-
-  const onSubmit = (data: FormValues) => {
-    setIsSubmitting(true);
-
-    // Parse quantities from string to number
-    const purchases = data.purchases.map(purchase => ({
-      productId: purchase.productId,
-      quantity: parseInt(purchase.quantity),
-      unitPrice: purchase.unitPrice,
-      observations: purchase.observations || ""
-    }));
-
-    // Create shipping details based on shipping method
-    let shippingDetails = undefined;
-    
-    if (data.shippingMethod === 'Correios') {
-      shippingDetails = {
-        cep: data.cep || '',
-        address: data.address || '',
-        number: data.number || '',
-        complement: data.complement || '',
-        neighborhood: data.neighborhood || '',
-        city: data.city || '',
-        state: data.state || '',
-        shippingCost: data.shippingCost ? parseFloat(data.shippingCost) : 0,
-        packageHeight: data.packageHeight ? parseFloat(data.packageHeight) : 0,
-        packageLength: data.packageLength ? parseFloat(data.packageLength) : 0,
-        packageWidth: data.packageWidth ? parseFloat(data.packageWidth) : 0,
-        packageWeight: data.packageWeight ? parseFloat(data.packageWeight) : 0,
-      };
-    } else if (data.shippingMethod === 'Betel') {
-      shippingDetails = {
-        deliveryDay: data.deliveryDay as BetelDeliveryDay,
-        deliveryDate: data.deliveryDate || '',
-      };
-    }
-
-    // Set the current date and time as the creation date
-    const now = new Date();
-
-    // Add client with parsed data and current date
-    addClient(
-      {
-        name: data.name,
-        phone: data.phone,
-        shippingMethod: data.shippingMethod,
-        paymentReceived: true, // Default to true as mentioned by user
-        productReady: false,
-        labelGenerated: false,
-        productPosted: false,
-        trackingFinalized: false,
-        shippingDetails,
-        createdAt: now.toISOString(), // Use current date/time
-      },
-      purchases
-    );
-
-    // Reset form and show success toast
-    toast.success("Cliente cadastrado com sucesso");
-    setIsSubmitting(false);
-    
-    // Navigate based on shipping method
-    navigate(`/envio/${
-      data.shippingMethod === "Betel" ? "betel" : 
-      data.shippingMethod === "Correios" ? "correios" : "tatui"
-    }`);
-  };
-
+  
   return (
-    <Card className="w-full">
-      <CardHeader>
-        <CardTitle>Cadastrar Cliente</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Nome do cliente</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="Nome completo" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="phone"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Telefone</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="(00) 00000-0000" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+    <Card>
+      <CardContent className="pt-6">
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="name">Nome</Label>
+              <Input
+                id="name"
+                placeholder="Nome do cliente"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
               />
             </div>
-
-            <FormField
-              control={form.control}
-              name="shippingMethod"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Método de envio</FormLabel>
-                  <Select 
-                    onValueChange={field.onChange} 
-                    defaultValue={field.value}
+            
+            <div>
+              <Label htmlFor="phone">Telefone</Label>
+              <MaskedPhoneInput
+                id="phone"
+                value={phone}
+                onChange={setPhone}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </div>
+            
+            <div>
+              <Label htmlFor="shipping-method">Método de Envio</Label>
+              <Select
+                value={shippingMethod}
+                onValueChange={handleShippingMethodChange}
+              >
+                <SelectTrigger id="shipping-method">
+                  <SelectValue placeholder="Selecione o método de envio" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Betel">Betel</SelectItem>
+                  <SelectItem value="Correios">Correios</SelectItem>
+                  <SelectItem value="Retirada Tatuí">Retirada Tatuí</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {/* Shipping details based on shipping method */}
+            {shippingMethod === "Betel" && (
+              <div className="space-y-4">
+                <div>
+                  <Label htmlFor="delivery-day">Dia de Entrega</Label>
+                  <Select
+                    value={deliveryDay}
+                    onValueChange={(value) => setDeliveryDay(value as BetelDeliveryDay)}
                   >
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione o método de envio" />
-                      </SelectTrigger>
-                    </FormControl>
+                    <SelectTrigger id="delivery-day">
+                      <SelectValue placeholder="Selecione o dia de entrega" />
+                    </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Betel">Betel</SelectItem>
-                      <SelectItem value="Correios">Correios</SelectItem>
-                      <SelectItem value="Retirada Tatuí">Retirada Tatuí</SelectItem>
+                      <SelectItem value="Segunda-feira">Segunda-feira</SelectItem>
+                      <SelectItem value="Terça-feira">Terça-feira</SelectItem>
+                      <SelectItem value="Quarta-feira">Quarta-feira</SelectItem>
                     </SelectContent>
                   </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {shippingMethod === 'Correios' && (
-              <div className="space-y-4 border rounded-lg p-4 bg-slate-50">
-                <h3 className="font-medium flex items-center gap-2">
-                  <MapPin className="h-5 w-5" /> 
-                  Informações para Correios
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="cep"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>CEP</FormLabel>
-                        <div className="flex gap-2">
-                          <FormControl>
-                            <Input 
-                              {...field} 
-                              placeholder="00000-000" 
-                              onChange={(e) => {
-                                field.onChange(e);
-                                if (e.target.value.length >= 8) {
-                                  fetchAddressByCep(e.target.value);
-                                }
-                              }}
-                            />
-                          </FormControl>
-                          <Button 
-                            type="button" 
-                            variant="outline"
-                            onClick={() => fetchAddressByCep(field.value)}
-                            disabled={isFetchingCep || !field.value}
-                          >
-                            Buscar
-                          </Button>
-                        </div>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="address"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Endereço (Rua)</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="Rua" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="number"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Número</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="Número" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="complement"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Complemento</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="Complemento" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="neighborhood"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Bairro</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="Bairro" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="city"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Cidade</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="Cidade" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="state"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Estado</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="UF" maxLength={2} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-
-                <h3 className="font-medium flex items-center gap-2 pt-2">
-                  <Package className="h-5 w-5" /> 
-                  Dimensões da Caixa
-                </h3>
-
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                  <FormField
-                    control={form.control}
-                    name="packageHeight"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Altura (cm)</FormLabel>
-                        <FormControl>
-                          <Input {...field} type="number" min="0" placeholder="0" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="packageLength"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Comprimento (cm)</FormLabel>
-                        <FormControl>
-                          <Input {...field} type="number" min="0" placeholder="0" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="packageWidth"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Largura (cm)</FormLabel>
-                        <FormControl>
-                          <Input {...field} type="number" min="0" placeholder="0" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="packageWeight"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Peso (kg)</FormLabel>
-                        <FormControl>
-                          <Input {...field} type="number" step="0.1" min="0" placeholder="0" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-                <FormField
-                    control={form.control}
-                    name="shippingCost"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Preço do Frete (R$)</FormLabel>
-                        <FormControl>
-                          <Input 
-                            {...field} 
-                            type="number" 
-                            step="0.01" 
-                            min="0"
-                            placeholder="0.00" 
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-              </div>
-            )}
-
-            {shippingMethod === 'Betel' && (
-              <div className="space-y-4 border rounded-lg p-4 bg-slate-50">
-                <h3 className="font-medium flex items-center gap-2">
-                  <Calendar className="h-5 w-5" /> 
-                  Informações para entrega Betel
-                </h3>
                 
-                <FormField
-                  control={form.control}
-                  name="deliveryDay"
-                  render={({ field }) => (
-                    <FormItem className="space-y-3">
-                      <FormLabel>Dia de entrega semanal</FormLabel>
-                      <FormControl>
-                        <RadioGroup
-                          onValueChange={field.onChange}
-                          defaultValue={field.value}
-                          className="flex flex-col space-y-1"
-                        >
-                          <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="Segunda-feira" id="segunda" />
-                            <FormLabel htmlFor="segunda" className="font-normal">
-                              Segunda-feira
-                            </FormLabel>
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="Terça-feira" id="terca" />
-                            <FormLabel htmlFor="terca" className="font-normal">
-                              Terça-feira
-                            </FormLabel>
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="Quarta-feira" id="quarta" />
-                            <FormLabel htmlFor="quarta" className="font-normal">
-                              Quarta-feira
-                            </FormLabel>
-                          </div>
-                        </RadioGroup>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="deliveryDate"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Data de entrega</FormLabel>
-                      <FormControl>
-                        <Input {...field} type="date" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                <div>
+                  <Label htmlFor="delivery-date">Data de Entrega</Label>
+                  <Input
+                    id="delivery-date"
+                    type="date"
+                    value={deliveryDate}
+                    onChange={(e) => setDeliveryDate(e.target.value)}
+                  />
+                </div>
               </div>
             )}
-
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="font-medium">Produtos comprados</h3>
+            
+            {shippingMethod === "Correios" && (
+              <CorreiosDetailsInputs
+                value={correiosDetails}
+                onChange={(changes) => setCorreiosDetails({ ...correiosDetails, ...changes })}
+              />
+            )}
+            
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="payment-received"
+                    checked={paymentReceived}
+                    onCheckedChange={(checked) => setPaymentReceived(checked === true)}
+                  />
+                  <Label htmlFor="payment-received">Pagamento Recebido</Label>
+                </div>
+                
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="product-ready"
+                    checked={productReady}
+                    onCheckedChange={(checked) => setProductReady(checked === true)}
+                  />
+                  <Label htmlFor="product-ready">Produto Pronto</Label>
+                </div>
+                
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="label-generated"
+                    checked={labelGenerated}
+                    onCheckedChange={(checked) => setLabelGenerated(checked === true)}
+                  />
+                  <Label htmlFor="label-generated">Etiqueta Gerada</Label>
+                </div>
+                
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="product-posted"
+                    checked={productPosted}
+                    onCheckedChange={(checked) => setProductPosted(checked === true)}
+                  />
+                  <Label htmlFor="product-posted">Produto Postado</Label>
+                </div>
+                
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="tracking-finalized"
+                    checked={trackingFinalized}
+                    onCheckedChange={(checked) => setTrackingFinalized(checked === true)}
+                  />
+                  <Label htmlFor="tracking-finalized">Rastreio Finalizado</Label>
+                </div>
+              </div>
+            </div>
+            
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Produtos</Label>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => append({ productId: "", quantity: "1", unitPrice: 0, observations: "" })}
+                  onClick={handleAddPurchase}
                 >
-                  <Plus className="h-4 w-4 mr-1" /> Adicionar produto
+                  Adicionar Produto
                 </Button>
               </div>
-
-              {fields.length === 0 && (
-                <p className="text-center text-muted-foreground py-4">
-                  Adicione pelo menos um produto
-                </p>
-              )}
-
-              {fields.map((field, index) => (
-                <div key={field.id} className="grid grid-cols-1 gap-2 items-end mb-6 border-b pb-4">
-                  <div className="grid grid-cols-[1fr_auto_auto] gap-2 items-end mb-3">
-                    <div className="space-y-2">
-                      <FormField
-                        control={form.control}
-                        name={`purchases.${index}.productId`}
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={index !== 0 ? "sr-only" : undefined}>
-                              Produto
-                            </FormLabel>
-                            <Select
-                              onValueChange={(value) => {
-                                field.onChange(value);
-                                handleProductChange(index, value);
-                              }}
-                              value={field.value}
-                            >
-                              <FormControl>
-                                <SelectTrigger>
-                                  <SelectValue placeholder="Selecione um produto" />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                {products.map(product => (
-                                  <SelectItem key={product.id} value={product.id}>
-                                    {product.name} - R$ {product.price.toFixed(2)}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
-
-                    <div className="space-y-2 w-20">
-                      <FormField
-                        control={form.control}
-                        name={`purchases.${index}.quantity`}
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className={index !== 0 ? "sr-only" : undefined}>
-                              Qtd.
-                            </FormLabel>
-                            <FormControl>
-                              <Input 
-                                {...field} 
-                                type="number" 
-                                min="1" 
-                                onChange={(e) => {
-                                  // Allow only positive integers
-                                  const value = e.target.value.replace(/[^0-9]/g, '');
-                                  if (value === '' || parseInt(value) > 0) {
-                                    field.onChange(value);
-                                  }
-                                }}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="mb-2"
-                      onClick={() => fields.length > 1 && remove(index)}
-                      disabled={fields.length <= 1}
-                    >
-                      <X className="h-4 w-4" />
-                      <span className="sr-only">Remover produto</span>
-                    </Button>
+              
+              {purchases.map((purchase, index) => (
+                <div key={index} className="space-y-2 p-3 border rounded-md">
+                  <div className="flex items-center justify-between">
+                    <Label>Produto {index + 1}</Label>
+                    {purchases.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRemovePurchase(index)}
+                      >
+                        Remover
+                      </Button>
+                    )}
                   </div>
                   
-                  <div className="space-y-2">
-                    <FormField
-                      control={form.control}
-                      name={`purchases.${index}.observations`}
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className={index !== 0 ? "sr-only" : undefined}>
-                            Observações
-                          </FormLabel>
-                          <FormControl>
-                            <Textarea 
-                              {...field} 
-                              placeholder="Observações sobre o produto (opcional)"
-                              className="resize-none"
-                              rows={2}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <div>
+                      <Label htmlFor={`product-${index}`}>Produto</Label>
+                      <Select
+                        value={purchase.productId}
+                        onValueChange={(value) => handlePurchaseChange(index, "productId", value)}
+                      >
+                        <SelectTrigger id={`product-${index}`}>
+                          <SelectValue placeholder="Selecione um produto" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {products.map((product) => (
+                            <SelectItem key={product.id} value={product.id}>
+                              {product.name} - R$ {product.price.toFixed(2)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor={`quantity-${index}`}>Quantidade</Label>
+                      <Input
+                        id={`quantity-${index}`}
+                        type="number"
+                        min="1"
+                        value={purchase.quantity}
+                        onChange={(e) => handlePurchaseChange(index, "quantity", parseInt(e.target.value))}
+                      />
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor={`price-${index}`}>Preço Unitário</Label>
+                      <Input
+                        id={`price-${index}`}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={purchase.unitPrice}
+                        onChange={(e) => handlePurchaseChange(index, "unitPrice", parseFloat(e.target.value))}
+                      />
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor={`observations-${index}`}>Observações</Label>
+                      <Textarea
+                        id={`observations-${index}`}
+                        placeholder="Observações sobre o produto"
+                        value={purchase.observations || ""}
+                        onChange={(e) => handlePurchaseChange(index, "observations", e.target.value)}
+                      />
+                    </div>
                   </div>
                 </div>
               ))}
-              <FormMessage>{form.formState.errors.purchases?.message}</FormMessage>
             </div>
-
-            <Button 
-              type="submit" 
-              className="w-full"
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? "Cadastrando..." : "Cadastrar Cliente"}
-            </Button>
-          </form>
-        </Form>
+            
+            {/* File upload section */}
+            <div className="space-y-2">
+              <Label>Anexos</Label>
+              <ClientFilesUpload clientId={clientId} />
+              {clientId && <ClientFilesList clientId={clientId} />}
+            </div>
+          </div>
+          
+          <Button type="submit" className="w-full">
+            {clientId ? "Atualizar Cliente" : "Cadastrar Cliente"}
+          </Button>
+        </form>
       </CardContent>
     </Card>
   );
