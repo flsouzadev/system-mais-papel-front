@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useAppContext } from "@/context/AppContext";
 import { Link } from "react-router-dom";
@@ -9,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Search } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { toast } from "sonner";
 
 interface ClientsListProps {
   clients: ClientWithDetails[];
@@ -19,7 +21,9 @@ interface ClientsListProps {
 
 export default function ClientsList({ clients, showStatus = false, title, description }: ClientsListProps) {
   const [searchTerm, setSearchTerm] = useState("");
-  
+  const { deleteClient } = useAppContext();
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+
   // Filter clients by search term
   const filteredClients = clients.filter(client => 
     client.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -34,108 +38,133 @@ export default function ClientsList({ clients, showStatus = false, title, descri
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <CardTitle>{title}</CardTitle>
-            <CardDescription>
-              {description || `${filteredClients.length} cliente${filteredClients.length !== 1 ? 's' : ''} no total`}
-            </CardDescription>
+    <>
+      <Card>
+        <CardHeader>
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+              <CardTitle>{title}</CardTitle>
+              <CardDescription>
+                {description || `${filteredClients.length} cliente${filteredClients.length !== 1 ? 's' : ''} no total`}
+              </CardDescription>
+            </div>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar cliente..."
+                className="pl-8 w-full md:w-[250px]"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
           </div>
-          <div className="relative">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar cliente..."
-              className="pl-8 w-full md:w-[250px]"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {filteredClients.length === 0 ? (
-          <p className="text-center text-muted-foreground py-8">
-            {searchTerm ? "Nenhum cliente encontrado com esse termo." : "Nenhum cliente cadastrado ainda."}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nome</TableHead>
-                  <TableHead>Telefone</TableHead>
-                  {showStatus && (
-                    <>
-                      <TableHead className="hidden xl:table-cell">Pago</TableHead>
-                      <TableHead className="hidden xl:table-cell">Pronto</TableHead>
-                      <TableHead className="hidden xl:table-cell">Etiqueta</TableHead>
-                      <TableHead className="hidden xl:table-cell">Postado</TableHead>
-                      <TableHead className="hidden xl:table-cell">Finalizado</TableHead>
-                    </>
-                  )}
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredClients.map((client) => (
-                  <TableRow key={client.id}>
-                    <TableCell className="font-medium">{client.name}</TableCell>
-                    <TableCell>{client.phone}</TableCell>
-                    
+        </CardHeader>
+        <CardContent>
+          {filteredClients.length === 0 ? (
+            <p className="text-center text-muted-foreground py-8">
+              {searchTerm ? "Nenhum cliente encontrado com esse termo." : "Nenhum cliente cadastrado ainda."}
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Nome</TableHead>
+                    <TableHead>Telefone</TableHead>
                     {showStatus && (
                       <>
-                        <TableCell className="hidden xl:table-cell">
-                          <Badge variant={client.paymentReceived ? "secondary" : "outline"}>
-                            {client.paymentReceived ? "Sim" : "Não"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="hidden xl:table-cell">
-                          <Badge variant={client.productReady ? "secondary" : "outline"}>
-                            {client.productReady ? "Sim" : "Não"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="hidden xl:table-cell">
-                          <Badge variant={client.labelGenerated ? "secondary" : "outline"}>
-                            {client.labelGenerated ? "Sim" : "Não"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="hidden xl:table-cell">
-                          <Badge variant={client.productPosted ? "secondary" : "outline"}>
-                            {client.productPosted ? "Sim" : "Não"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="hidden xl:table-cell">
-                          <Badge variant={client.trackingFinalized ? "secondary" : "outline"}>
-                            {client.trackingFinalized ? "Sim" : "Não"}
-                          </Badge>
-                        </TableCell>
+                        <TableHead className="hidden xl:table-cell">Pago</TableHead>
+                        <TableHead className="hidden xl:table-cell">Pronto</TableHead>
+                        <TableHead className="hidden xl:table-cell">Etiqueta</TableHead>
+                        <TableHead className="hidden xl:table-cell">Postado</TableHead>
+                        <TableHead className="hidden xl:table-cell">Finalizado</TableHead>
                       </>
                     )}
-                    
-                    <TableCell className="text-right">
-                      {formatCurrency(client.totalAmount)}
-                    </TableCell>
-                    <TableCell>
-                      <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        asChild
-                      >
-                        <Link to={`/clientes/${client.id}`}>
-                          Detalhes
-                        </Link>
-                      </Button>
-                    </TableCell>
+                    <TableHead className="text-right">Total</TableHead>
+                    <TableHead></TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+                </TableHeader>
+                <TableBody>
+                  {filteredClients.map((client) => (
+                    <TableRow key={client.id}>
+                      <TableCell className="font-medium">{client.name}</TableCell>
+                      <TableCell>{client.phone}</TableCell>
+                      
+                      {showStatus && (
+                        <>
+                          <TableCell className="hidden xl:table-cell">
+                            <Badge variant={client.paymentReceived ? "secondary" : "outline"}>
+                              {client.paymentReceived ? "Sim" : "Não"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="hidden xl:table-cell">
+                            <Badge variant={client.productReady ? "secondary" : "outline"}>
+                              {client.productReady ? "Sim" : "Não"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="hidden xl:table-cell">
+                            <Badge variant={client.labelGenerated ? "secondary" : "outline"}>
+                              {client.labelGenerated ? "Sim" : "Não"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="hidden xl:table-cell">
+                            <Badge variant={client.productPosted ? "secondary" : "outline"}>
+                              {client.productPosted ? "Sim" : "Não"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="hidden xl:table-cell">
+                            <Badge variant={client.trackingFinalized ? "secondary" : "outline"}>
+                              {client.trackingFinalized ? "Sim" : "Não"}
+                            </Badge>
+                          </TableCell>
+                        </>
+                      )}
+                      
+                      <TableCell className="text-right">
+                        {formatCurrency(client.totalAmount)}
+                      </TableCell>
+                      <TableCell>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          asChild
+                        >
+                          <Link to={`/clientes/${client.id}`}>
+                            Detalhes
+                          </Link>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Excluir"
+                          onClick={() => setConfirmId(client.id)}
+                          className="text-red-500"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      <Dialog open={!!confirmId} onOpenChange={() => setConfirmId(null)}>
+        <DialogContent>
+          <DialogTitle>Excluir Cliente</DialogTitle>
+          <DialogDescription>
+            Tem certeza que deseja excluir este cliente? Esta ação não pode ser desfeita.
+          </DialogDescription>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmId(null)}>Cancelar</Button>
+            <Button variant="destructive" onClick={() => confirmId && handleDelete(confirmId)}>
+              Excluir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

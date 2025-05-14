@@ -1,4 +1,3 @@
-
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { Client, Product, Purchase, ClientWithDetails, ShippingMethod } from "@/models/types";
 import { supabase } from "@/integrations/supabase/client";
@@ -203,10 +202,30 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     setIsLoading(productsLoading || clientsLoading);
   }, [productsLoading, clientsLoading]);
 
-  // Calcular detalhes dos clientes
-  const clientsWithDetails: ClientWithDetails[] = clients.map(client => 
-    calculateClientDetails(client, products)
-  );
+  // Calcular detalhes dos clientes, desconsiderando frete na comissão
+  const clientsWithDetails: ClientWithDetails[] = clients.map(client => {
+    let totalAmount = 0;
+    client.purchases.forEach(purchase => {
+      totalAmount += purchase.quantity * purchase.unitPrice;
+    });
+
+    // Remover FRETE da comissão caso método de envio seja Correios
+    let commissionBase = totalAmount;
+    if (
+      client.shippingMethod === "Correios" &&
+      client.shippingDetails &&
+      typeof client.shippingDetails.shippingCost === "number"
+    ) {
+      commissionBase -= client.shippingDetails.shippingCost;
+    }
+    const commission = commissionBase * 0.1;
+
+    return {
+      ...client,
+      totalAmount,
+      commission
+    };
+  });
 
   // Adicionar produto
   const addProductMutation = useMutation({
@@ -502,6 +521,57 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     });
   };
 
+  // NOVA FUNÇÃO DELETAR CLIENTE
+  const deleteClient = async (clientId: string) => {
+    if (!user) throw new Error("Usuário não autenticado");
+    const { error } = await supabase
+      .from("clients")
+      .delete()
+      .eq("id", clientId)
+      .eq("user_id", user.id);
+
+    if (error) {
+      toast.error(`Erro ao deletar cliente: ${error.message}`);
+    } else {
+      toast.success("Cliente deletado com sucesso!");
+      queryClient.invalidateQueries({ queryKey: ["clients", user?.id] });
+    }
+  };
+
+  // NOVA FUNÇÃO DELETAR PRODUTO
+  const deleteProduct = async (productId: string) => {
+    if (!user) throw new Error("Usuário não autenticado");
+    const { error } = await supabase
+      .from("products")
+      .delete()
+      .eq("id", productId)
+      .eq("user_id", user.id);
+
+    if (error) {
+      toast.error(`Erro ao deletar produto: ${error.message}`);
+    } else {
+      toast.success("Produto deletado com sucesso!");
+      queryClient.invalidateQueries({ queryKey: ["products", user?.id] });
+    }
+  };
+
+  // NOVA FUNÇÃO EDITAR PRODUTO
+  const editProduct = async (productId: string, values: { name: string; price: number }) => {
+    if (!user) throw new Error("Usuário não autenticado");
+    const { error } = await supabase
+      .from("products")
+      .update({ name: values.name, price: values.price })
+      .eq("id", productId)
+      .eq("user_id", user.id);
+
+    if (error) {
+      toast.error(`Erro ao editar produto: ${error.message}`);
+    } else {
+      toast.success("Produto atualizado com sucesso!");
+      queryClient.invalidateQueries({ queryKey: ["products", user?.id] });
+    }
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -515,7 +585,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         getClientsByShippingMethod,
         getFinishedClients,
         getClientsByDateRange,
-        isLoading
+        isLoading,
+        deleteClient,
+        deleteProduct,
+        editProduct
       }}
     >
       {children}

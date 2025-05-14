@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -32,6 +31,9 @@ const formSchema = z.object({
   // Correios shipping details
   cep: z.string().optional(),
   address: z.string().optional(),
+  number: z.string().optional(),        // NOVO campo
+  complement: z.string().optional(),    // NOVO campo
+  neighborhood: z.string().optional(),  // NOVO campo
   city: z.string().optional(),
   state: z.string().optional(),
   shippingCost: z.string().optional(),
@@ -61,6 +63,9 @@ export default function ClientForm() {
       purchases: [{ productId: "", quantity: "1", unitPrice: 0, observations: "" }],
       cep: "",
       address: "",
+      number: "",
+      complement: "",
+      neighborhood: "",
       city: "",
       state: "",
       shippingCost: "",
@@ -133,6 +138,9 @@ export default function ClientForm() {
       shippingDetails = {
         cep: data.cep || '',
         address: data.address || '',
+        number: data.number || '',
+        complement: data.complement || '',
+        neighborhood: data.neighborhood || '',
         city: data.city || '',
         state: data.state || '',
         shippingCost: data.shippingCost ? parseFloat(data.shippingCost) : 0,
@@ -243,15 +251,13 @@ export default function ClientForm() {
               )}
             />
 
-            {/* Correios Shipping Fields */}
             {shippingMethod === 'Correios' && (
               <div className="space-y-4 border rounded-lg p-4 bg-slate-50">
                 <h3 className="font-medium flex items-center gap-2">
                   <MapPin className="h-5 w-5" /> 
                   Informações para Correios
                 </h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <FormField
                     control={form.control}
                     name="cep"
@@ -284,42 +290,61 @@ export default function ClientForm() {
                       </FormItem>
                     )}
                   />
-                  
                   <FormField
                     control={form.control}
-                    name="shippingCost"
+                    name="address"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Preço do Frete (R$)</FormLabel>
+                        <FormLabel>Endereço (Rua)</FormLabel>
                         <FormControl>
-                          <Input 
-                            {...field} 
-                            type="number" 
-                            step="0.01" 
-                            min="0"
-                            placeholder="0.00" 
-                          />
+                          <Input {...field} placeholder="Rua" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="number"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Número</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="Número" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
                 </div>
-
-                <FormField
-                  control={form.control}
-                  name="address"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Endereço</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="Rua, Número, Bairro" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="complement"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Complemento</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="Complemento" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="neighborhood"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Bairro</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="Bairro" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
@@ -412,10 +437,28 @@ export default function ClientForm() {
                     )}
                   />
                 </div>
+                <FormField
+                    control={form.control}
+                    name="shippingCost"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Preço do Frete (R$)</FormLabel>
+                        <FormControl>
+                          <Input 
+                            {...field} 
+                            type="number" 
+                            step="0.01" 
+                            min="0"
+                            placeholder="0.00" 
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
               </div>
             )}
 
-            {/* Betel Shipping Fields */}
             {shippingMethod === 'Betel' && (
               <div className="space-y-4 border rounded-lg p-4 bg-slate-50">
                 <h3 className="font-medium flex items-center gap-2">
@@ -575,7 +618,6 @@ export default function ClientForm() {
                     </Button>
                   </div>
                   
-                  {/* Observations field */}
                   <div className="space-y-2">
                     <FormField
                       control={form.control}
