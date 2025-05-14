@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useAppContext } from "@/context/AppContext";
 import { Link } from "react-router-dom";
@@ -12,6 +11,7 @@ import { Search } from "lucide-react";
 import { Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { Pencil } from "lucide-react";
 
 interface ClientsListProps {
   clients: ClientWithDetails[];
@@ -50,16 +50,16 @@ export default function ClientsList({ clients, showStatus = false, title, descri
         <CardHeader>
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
-              <CardTitle>{title}</CardTitle>
-              <CardDescription>
+              <CardTitle className="text-xl md:text-2xl">{title}</CardTitle>
+              <CardDescription className="text-sm md:text-base">
                 {description || `${filteredClients.length} cliente${filteredClients.length !== 1 ? 's' : ''} no total`}
               </CardDescription>
             </div>
-            <div className="relative">
+            <div className="relative w-full max-w-xs md:max-w-[250px]">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Buscar cliente..."
-                className="pl-8 w-full md:w-[250px]"
+                className="pl-8 w-full text-base rounded-lg"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
@@ -72,8 +72,8 @@ export default function ClientsList({ clients, showStatus = false, title, descri
               {searchTerm ? "Nenhum cliente encontrado com esse termo." : "Nenhum cliente cadastrado ainda."}
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
+            <div className="overflow-x-auto max-w-full" style={{ WebkitOverflowScrolling: "touch" }}>
+              <Table className="min-w-[600px] md:min-w-full text-sm md:text-base">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Nome</TableHead>
@@ -93,7 +93,7 @@ export default function ClientsList({ clients, showStatus = false, title, descri
                 </TableHeader>
                 <TableBody>
                   {filteredClients.map((client) => (
-                    <TableRow key={client.id}>
+                    <TableRow key={client.id} className="hover:bg-muted transition-colors">
                       <TableCell className="font-medium">{client.name}</TableCell>
                       <TableCell>{client.phone}</TableCell>
                       
@@ -130,14 +130,17 @@ export default function ClientsList({ clients, showStatus = false, title, descri
                       <TableCell className="text-right">
                         {formatCurrency(client.totalAmount)}
                       </TableCell>
-                      <TableCell>
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
+                      <TableCell className="flex gap-2 justify-end items-center">
+                        {/* Botão Editar (ícone lápis) */}
+                        <Button
+                          variant="ghost"
+                          size="icon"
                           asChild
+                          className="text-primary p-2 md:p-2"
+                          aria-label="Editar"
                         >
-                          <Link to={`/clientes/${client.id}`}>
-                            Detalhes
+                          <Link to={`/clientes/${client.id}`} className="flex items-center">
+                            <Pencil className="h-5 w-5" />
                           </Link>
                         </Button>
                         <Button
@@ -145,9 +148,9 @@ export default function ClientsList({ clients, showStatus = false, title, descri
                           size="icon"
                           aria-label="Excluir"
                           onClick={() => setConfirmId(client.id)}
-                          className="text-red-500"
+                          className="text-red-500 p-2 md:p-2"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-5 w-5" />
                         </Button>
                       </TableCell>
                     </TableRow>

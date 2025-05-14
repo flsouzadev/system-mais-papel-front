@@ -27,15 +27,25 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 // Calculate client details (total amount and commission)
 const calculateClientDetails = (client: Client, products: Product[]): ClientWithDetails => {
   let totalAmount = 0;
-  
+
   // Calculate total amount
   client.purchases.forEach(purchase => {
     totalAmount += purchase.quantity * purchase.unitPrice;
   });
-  
-  // Calculate commission (10%)
-  const commission = totalAmount * 0.1;
-  
+
+  // Calcular comissão em base correta (removendo frete para Correios)
+  let commissionBase = totalAmount;
+  if (
+    client.shippingMethod === "Correios" &&
+    client.shippingDetails &&
+    "shippingCost" in client.shippingDetails &&
+    typeof client.shippingDetails.shippingCost === "number"
+  ) {
+    commissionBase -= client.shippingDetails.shippingCost;
+  }
+  // Comissão agora de 8%
+  const commission = commissionBase * 0.08;
+
   return {
     ...client,
     totalAmount,
@@ -222,7 +232,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     ) {
       commissionBase -= client.shippingDetails.shippingCost;
     }
-    const commission = commissionBase * 0.1;
+    const commission = commissionBase * 0.08;
 
     return {
       ...client,
