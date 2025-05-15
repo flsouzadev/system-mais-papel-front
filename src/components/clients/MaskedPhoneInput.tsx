@@ -1,7 +1,7 @@
 
 import React from "react";
 
-interface MaskedPhoneInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+interface MaskedPhoneInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> {
   value: string;
   onChange: (value: string) => void;
 }

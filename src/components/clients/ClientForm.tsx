@@ -237,7 +237,8 @@ export default function ClientForm() {
             labelGenerated,
             productPosted,
             trackingFinalized,
-            shippingDetails
+            shippingDetails,
+            createdAt: new Date().toISOString() // Corrigido aqui
           },
           purchases
         );
