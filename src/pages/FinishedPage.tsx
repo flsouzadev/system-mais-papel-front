@@ -45,7 +45,7 @@ export default function FinishedPage() {
           <div>
             <h2 className="text-lg font-semibold">Total de Comissão</h2>
             <p className="text-muted-foreground">
-              10% do valor total das vendas finalizadas
+              8% do valor total das vendas finalizadas
             </p>
           </div>
           <div className="text-2xl font-bold text-secondary">

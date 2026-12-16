@@ -1,17 +1,21 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { Client, Product, Purchase, ClientWithDetails, ShippingMethod } from "@/models/types";
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/context/AuthContext";
+import { createContext, useContext, useMemo, ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ClientWithDetails, Product, ShippingMethod } from "@/models/types";
+import { useAuth } from "@/context/AuthContext";
+import { ApiError } from "@/api/client";
+import type { ApiClientRequest, ApiStatusUpdate } from "@/api/types";
+import { clientsApi, productsApi } from "@/api/endpoints";
+import { isFinishedClient, toLegacyClient } from "@/api/mappers";
 
 interface AppContextType {
   products: Product[];
   clients: ClientWithDetails[];
   addProduct: (product: Omit<Product, "id">) => Promise<void>;
-  addClient: (client: Omit<Client, "id" | "purchases">, purchases: Array<Omit<Purchase, "id" | "clientId" | "productName">>) => Promise<void>;
+  addClient: (request: ApiClientRequest) => Promise<void>;
+  updateClient: (id: string, request: ApiClientRequest) => Promise<void>;
+  updateStatus: (id: string, payload: ApiStatusUpdate) => Promise<ClientWithDetails>;
   getClientById: (id: string) => ClientWithDetails | undefined;
-  updateClient: (client: ClientWithDetails) => Promise<void>;
   getProductById: (id: string) => Product | undefined;
   getClientsByShippingMethod: (method: ShippingMethod) => ClientWithDetails[];
   getFinishedClients: () => ClientWithDetails[];
@@ -24,577 +28,174 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-// Calculate client details (total amount and commission)
-const calculateClientDetails = (client: Client, products: Product[]): ClientWithDetails => {
-  let totalAmount = 0;
-
-  // Calculate total amount
-  client.purchases.forEach(purchase => {
-    totalAmount += purchase.quantity * purchase.unitPrice;
-  });
-
-  // Calcular comissão em base correta (removendo frete para Correios)
-  let commissionBase = totalAmount;
-  if (
-    client.shippingMethod === "Correios" &&
-    client.shippingDetails &&
-    "shippingCost" in client.shippingDetails &&
-    typeof client.shippingDetails.shippingCost === "number"
-  ) {
-    commissionBase -= client.shippingDetails.shippingCost;
-  }
-  // Comissão agora de 8%
-  const commission = commissionBase * 0.08;
-
-  return {
-    ...client,
-    totalAmount,
-    commission
-  };
-};
+function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error) return error.message;
+  return "Erro inesperado";
+}
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [isLoading, setIsLoading] = useState(true);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [clients, setClients] = useState<Client[]>([]);
 
-  // Carregar produtos do Supabase
-  const { data: supabaseProducts, isLoading: productsLoading } = useQuery({
+  const productsQuery = useQuery({
     queryKey: ["products", user?.id],
-    queryFn: async () => {
-      if (!user) return [];
-      
-      const { data, error } = await supabase
-        .from("products")
-        .select("*")
-        .eq("user_id", user.id);
-        
-      if (error) {
-        toast.error("Erro ao carregar produtos: " + error.message);
-        return [];
-      }
-      
-      return data as Product[];
-    },
+    queryFn: () => productsApi.listAll(),
     enabled: !!user,
   });
 
-  // Carregar clientes e compras do Supabase
-  const { data: supabaseClients, isLoading: clientsLoading } = useQuery({
+  const clientsQuery = useQuery({
     queryKey: ["clients", user?.id],
-    queryFn: async () => {
-      if (!user) return [];
-      
-      // Obter todos os clientes
-      const { data: clientsData, error: clientsError } = await supabase
-        .from("clients")
-        .select("*")
-        .eq("user_id", user.id);
-        
-      if (clientsError) {
-        toast.error("Erro ao carregar clientes: " + clientsError.message);
-        return [];
-      }
-      
-      // Para cada cliente, obter suas compras
-      const clientsWithPurchases = await Promise.all(
-        clientsData.map(async (client) => {
-          const { data: purchasesData, error: purchasesError } = await supabase
-            .from("purchases")
-            .select("*")
-            .eq("client_id", client.id)
-            .eq("user_id", user.id);
-            
-          if (purchasesError) {
-            console.error("Erro ao carregar compras:", purchasesError);
-            return { 
-              id: client.id,
-              name: client.name,
-              phone: client.phone,
-              shippingMethod: client.shipping_method as ShippingMethod,
-              paymentReceived: client.payment_received || false,
-              productReady: client.product_ready || false,
-              labelGenerated: client.label_generated || false,
-              productPosted: client.product_posted || false,
-              trackingFinalized: client.tracking_finalized || false,
-              purchases: [],
-              createdAt: client.created_at || new Date().toISOString()
-            };
-          }
-          
-          // Mapear dados do banco para o formato da aplicação
-          const purchases = (purchasesData || []).map(p => ({
-            id: p.id,
-            clientId: p.client_id,
-            productId: p.product_id,
-            productName: p.product_name,
-            quantity: p.quantity,
-            unitPrice: p.unit_price,
-            observations: p.observations || null
-          }));
-          
-          // Obter detalhes de envio, se houver
-          let shippingDetails = undefined;
-          
-          if (client.shipping_method === "Correios") {
-            const { data: correiosData, error: correiosError } = await supabase
-              .from("correios_shipping_details")
-              .select("*")
-              .eq("client_id", client.id)
-              .eq("user_id", user.id)
-              .single();
-              
-            if (!correiosError && correiosData) {
-              shippingDetails = {
-                cep: correiosData.cep,
-                address: correiosData.address,
-                city: correiosData.city,
-                state: correiosData.state,
-                shippingCost: Number(correiosData.shipping_cost),
-                packageHeight: Number(correiosData.package_height),
-                packageLength: Number(correiosData.package_length),
-                packageWidth: Number(correiosData.package_width),
-                packageWeight: Number(correiosData.package_weight)
-              };
-            }
-          } else if (client.shipping_method === "Betel") {
-            const { data: betelData, error: betelError } = await supabase
-              .from("betel_shipping_details")
-              .select("*")
-              .eq("client_id", client.id)
-              .eq("user_id", user.id)
-              .single();
-              
-            if (!betelError && betelData) {
-              shippingDetails = {
-                deliveryDay: betelData.delivery_day,
-                deliveryDate: betelData.delivery_date
-              };
-            }
-          }
-          
-          return {
-            id: client.id,
-            name: client.name,
-            phone: client.phone,
-            shippingMethod: client.shipping_method as ShippingMethod,
-            paymentReceived: client.payment_received || false,
-            productReady: client.product_ready || false,
-            labelGenerated: client.label_generated || false,
-            productPosted: client.product_posted || false,
-            trackingFinalized: client.tracking_finalized || false,
-            purchases: purchases,
-            shippingDetails,
-            createdAt: client.created_at || new Date().toISOString()
-          };
-        })
-      );
-      
-      return clientsWithPurchases as Client[];
-    },
+    queryFn: () => clientsApi.list(),
     enabled: !!user,
   });
 
-  // Atualizar estado local quando os dados do Supabase mudarem
-  useEffect(() => {
-    if (supabaseProducts) {
-      setProducts(supabaseProducts);
-    }
-  }, [supabaseProducts]);
+  const products: Product[] = useMemo(
+    () =>
+      (productsQuery.data ?? []).map((product) => ({
+        id: product.id ?? "",
+        name: product.name ?? "",
+        price: product.price ?? 0,
+      })),
+    [productsQuery.data]
+  );
+  const clients: ClientWithDetails[] = useMemo(
+    () => (clientsQuery.data ?? []).map(toLegacyClient),
+    [clientsQuery.data]
+  );
 
-  useEffect(() => {
-    if (supabaseClients) {
-      setClients(supabaseClients);
-    }
-  }, [supabaseClients]);
+  const invalidateProducts = () =>
+    queryClient.invalidateQueries({ queryKey: ["products", user?.id] });
+  const invalidateClients = () =>
+    queryClient.invalidateQueries({ queryKey: ["clients", user?.id] });
 
-  // Status de carregamento
-  useEffect(() => {
-    setIsLoading(productsLoading || clientsLoading);
-  }, [productsLoading, clientsLoading]);
-
-  // Calcular detalhes dos clientes, desconsiderando frete na comissão
-  const clientsWithDetails: ClientWithDetails[] = clients.map(client => {
-    let totalAmount = 0;
-    client.purchases.forEach(purchase => {
-      totalAmount += purchase.quantity * purchase.unitPrice;
-    });
-
-    // Remover FRETE da comissão caso método de envio seja Correios
-    let commissionBase = totalAmount;
-    if (
-      client.shippingMethod === "Correios" &&
-      client.shippingDetails &&
-      "shippingCost" in client.shippingDetails &&
-      typeof client.shippingDetails.shippingCost === "number"
-    ) {
-      commissionBase -= client.shippingDetails.shippingCost;
-    }
-    const commission = commissionBase * 0.08;
-
-    return {
-      ...client,
-      totalAmount,
-      commission
-    };
-  });
-
-  // Adicionar produto
   const addProductMutation = useMutation({
-    mutationFn: async (product: Omit<Product, "id">) => {
-      if (!user) throw new Error("Usuário não autenticado");
-      
-      const { data, error } = await supabase
-        .from("products")
-        .insert([{ ...product, user_id: user.id }])
-        .select();
-        
-      if (error) throw new Error(error.message);
-      return data[0] as Product;
-    },
-    onSuccess: (newProduct) => {
-      queryClient.invalidateQueries({ queryKey: ["products", user?.id] });
+    mutationFn: (product: Omit<Product, "id">) =>
+      productsApi.create({ name: product.name, price: product.price }),
+    onSuccess: () => {
+      invalidateProducts();
       toast.success("Produto adicionado com sucesso!");
     },
-    onError: (error: Error) => {
-      toast.error(`Erro ao adicionar produto: ${error.message}`);
-    }
+    onError: (error) => toast.error(`Erro ao adicionar produto: ${errorMessage(error)}`),
   });
 
-  // Adicionar cliente e suas compras
-  const addClientMutation = useMutation({
-    mutationFn: async (data: { 
-      client: Omit<Client, "id" | "purchases">, 
-      purchases: Array<Omit<Purchase, "id" | "clientId" | "productName">>
-    }) => {
-      if (!user) throw new Error("Usuário não autenticado");
-      
-      // 1. Inserir cliente
-      const { data: clientData, error: clientError } = await supabase
-        .from("clients")
-        .insert([{
-          name: data.client.name,
-          phone: data.client.phone,
-          shipping_method: data.client.shippingMethod,
-          payment_received: data.client.paymentReceived || false,
-          product_ready: data.client.productReady || false,
-          label_generated: data.client.labelGenerated || false,
-          product_posted: data.client.productPosted || false,
-          tracking_finalized: data.client.trackingFinalized || false,
-          user_id: user.id
-        }])
-        .select();
-      
-      if (clientError) throw new Error(clientError.message);
-      const newClientId = clientData[0].id;
-      
-      // 2. Para cada compra, inserir no banco de dados
-      for (const purchase of data.purchases) {
-        const product = products.find(p => p.id === purchase.productId);
-        
-        const { error: purchaseError } = await supabase
-          .from("purchases")
-          .insert([{
-            client_id: newClientId,
-            product_id: purchase.productId,
-            product_name: product?.name || "Produto desconhecido",
-            quantity: purchase.quantity,
-            unit_price: purchase.unitPrice,
-            observations: purchase.observations || null,
-            user_id: user.id
-          }]);
-          
-        if (purchaseError) throw new Error(purchaseError.message);
-      }
-      
-      // 3. Inserir detalhes de envio, se fornecidos
-      if (data.client.shippingDetails) {
-        if (data.client.shippingMethod === "Correios") {
-          const correiosDetails = data.client.shippingDetails as any;
-          
-          const { error: correiosError } = await supabase
-            .from("correios_shipping_details")
-            .insert([{
-              client_id: newClientId,
-              cep: correiosDetails.cep,
-              address: correiosDetails.address,
-              city: correiosDetails.city,
-              state: correiosDetails.state,
-              shipping_cost: correiosDetails.shippingCost || 0,
-              package_height: correiosDetails.packageHeight || 0,
-              package_length: correiosDetails.packageLength || 0,
-              package_width: correiosDetails.packageWidth || 0,
-              package_weight: correiosDetails.packageWeight || 0,
-              user_id: user.id
-            }]);
-            
-          if (correiosError) throw new Error(correiosError.message);
-        } else if (data.client.shippingMethod === "Betel") {
-          const betelDetails = data.client.shippingDetails as any;
-          
-          const { error: betelError } = await supabase
-            .from("betel_shipping_details")
-            .insert([{
-              client_id: newClientId,
-              delivery_day: betelDetails.deliveryDay,
-              delivery_date: betelDetails.deliveryDate,
-              user_id: user.id
-            }]);
-            
-          if (betelError) throw new Error(betelError.message);
-        }
-      }
-      
-      return newClientId;
-    },
+  const editProductMutation = useMutation({
+    mutationFn: ({ productId, values }: { productId: string; values: { name: string; price: number } }) =>
+      productsApi.update(productId, values),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["clients", user?.id] });
+      invalidateProducts();
+      toast.success("Produto atualizado com sucesso!");
+    },
+    onError: (error) => toast.error(`Erro ao editar produto: ${errorMessage(error)}`),
+  });
+
+  const deleteProductMutation = useMutation({
+    mutationFn: (productId: string) => productsApi.remove(productId),
+    onSuccess: () => {
+      invalidateProducts();
+      toast.success("Produto deletado com sucesso!");
+    },
+    onError: (error) => toast.error(`Erro ao deletar produto: ${errorMessage(error)}`),
+  });
+
+  const addClientMutation = useMutation({
+    mutationFn: (request: ApiClientRequest) => clientsApi.create(request),
+    onSuccess: () => {
+      invalidateClients();
       toast.success("Cliente adicionado com sucesso!");
     },
-    onError: (error: Error) => {
-      toast.error(`Erro ao adicionar cliente: ${error.message}`);
-    }
+    onError: (error) => toast.error(`Erro ao adicionar cliente: ${errorMessage(error)}`),
   });
 
-  // Atualizar cliente
   const updateClientMutation = useMutation({
-    mutationFn: async (client: ClientWithDetails) => {
-      if (!user) throw new Error("Usuário não autenticado");
-      
-      // 1. Atualizar dados do cliente
-      const { error: clientError } = await supabase
-        .from("clients")
-        .update({
-          name: client.name,
-          phone: client.phone,
-          shipping_method: client.shippingMethod,
-          payment_received: client.paymentReceived,
-          product_ready: client.productReady,
-          label_generated: client.labelGenerated,
-          product_posted: client.productPosted,
-          tracking_finalized: client.trackingFinalized
-        })
-        .eq("id", client.id)
-        .eq("user_id", user.id);
-        
-      if (clientError) throw new Error(clientError.message);
-      
-      // 2. Se houver detalhes de envio, atualizar também
-      if (client.shippingDetails) {
-        if (client.shippingMethod === "Correios") {
-          const correiosDetails = client.shippingDetails as any;
-          
-          // Verificar se já existe um registro
-          const { data: existingData, error: checkError } = await supabase
-            .from("correios_shipping_details")
-            .select("id")
-            .eq("client_id", client.id)
-            .eq("user_id", user.id);
-            
-          if (checkError) throw new Error(checkError.message);
-          
-          if (existingData && existingData.length > 0) {
-            // Atualizar o registro existente
-            const { error: updateError } = await supabase
-              .from("correios_shipping_details")
-              .update({
-                cep: correiosDetails.cep,
-                address: correiosDetails.address,
-                city: correiosDetails.city,
-                state: correiosDetails.state,
-                shipping_cost: correiosDetails.shippingCost || 0,
-                package_height: correiosDetails.packageHeight || 0,
-                package_length: correiosDetails.packageLength || 0,
-                package_width: correiosDetails.packageWidth || 0,
-                package_weight: correiosDetails.packageWeight || 0
-              })
-              .eq("client_id", client.id)
-              .eq("user_id", user.id);
-              
-            if (updateError) throw new Error(updateError.message);
-          } else {
-            // Inserir novo registro
-            const { error: insertError } = await supabase
-              .from("correios_shipping_details")
-              .insert([{
-                client_id: client.id,
-                cep: correiosDetails.cep,
-                address: correiosDetails.address,
-                city: correiosDetails.city,
-                state: correiosDetails.state,
-                shipping_cost: correiosDetails.shippingCost || 0,
-                package_height: correiosDetails.packageHeight || 0,
-                package_length: correiosDetails.packageLength || 0,
-                package_width: correiosDetails.packageWidth || 0,
-                package_weight: correiosDetails.packageWeight || 0,
-                user_id: user.id
-              }]);
-              
-            if (insertError) throw new Error(insertError.message);
-          }
-        } else if (client.shippingMethod === "Betel") {
-          const betelDetails = client.shippingDetails as any;
-          
-          // Verificar se já existe um registro
-          const { data: existingData, error: checkError } = await supabase
-            .from("betel_shipping_details")
-            .select("id")
-            .eq("client_id", client.id)
-            .eq("user_id", user.id);
-            
-          if (checkError) throw new Error(checkError.message);
-          
-          if (existingData && existingData.length > 0) {
-            // Atualizar o registro existente
-            const { error: updateError } = await supabase
-              .from("betel_shipping_details")
-              .update({
-                delivery_day: betelDetails.deliveryDay,
-                delivery_date: betelDetails.deliveryDate
-              })
-              .eq("client_id", client.id)
-              .eq("user_id", user.id);
-              
-            if (updateError) throw new Error(updateError.message);
-          } else {
-            // Inserir novo registro
-            const { error: insertError } = await supabase
-              .from("betel_shipping_details")
-              .insert([{
-                client_id: client.id,
-                delivery_day: betelDetails.deliveryDay,
-                delivery_date: betelDetails.deliveryDate,
-                user_id: user.id
-              }]);
-              
-            if (insertError) throw new Error(insertError.message);
-          }
-        }
-      }
-      
-      return client.id;
-    },
+    mutationFn: ({ id, request }: { id: string; request: ApiClientRequest }) =>
+      clientsApi.update(id, request),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["clients", user?.id] });
+      invalidateClients();
       toast.success("Cliente atualizado com sucesso!");
     },
-    onError: (error: Error) => {
-      toast.error(`Erro ao atualizar cliente: ${error.message}`);
-    }
+    onError: (error) => toast.error(`Erro ao atualizar cliente: ${errorMessage(error)}`),
+  });
+
+  const updateStatusMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: ApiStatusUpdate }) =>
+      clientsApi.updateStatus(id, payload),
+    onSuccess: () => {
+      invalidateClients();
+      toast.success("Status do cliente atualizado com sucesso");
+    },
+    onError: (error) => toast.error(`Erro ao atualizar status: ${errorMessage(error)}`),
+  });
+
+  const deleteClientMutation = useMutation({
+    mutationFn: (clientId: string) => clientsApi.remove(clientId),
+    onSuccess: () => {
+      invalidateClients();
+      toast.success("Cliente deletado com sucesso!");
+    },
+    onError: (error) => toast.error(`Erro ao deletar cliente: ${errorMessage(error)}`),
   });
 
   const addProduct = async (product: Omit<Product, "id">) => {
     await addProductMutation.mutateAsync(product);
   };
 
-  const addClient = async (
-    clientData: Omit<Client, "id" | "purchases">, 
-    purchasesData: Array<Omit<Purchase, "id" | "clientId" | "productName">>
-  ) => {
-    await addClientMutation.mutateAsync({
-      client: clientData,
-      purchases: purchasesData
-    });
+  const editProduct = async (productId: string, values: { name: string; price: number }) => {
+    await editProductMutation.mutateAsync({ productId, values });
   };
 
-  const getProductById = (id: string): Product | undefined => {
-    return products.find(product => product.id === id);
+  const deleteProduct = async (productId: string) => {
+    await deleteProductMutation.mutateAsync(productId);
   };
 
-  const getClientById = (id: string): ClientWithDetails | undefined => {
-    const client = clients.find(client => client.id === id);
-    if (!client) return undefined;
-    return calculateClientDetails(client, products);
+  const addClient = async (request: ApiClientRequest) => {
+    await addClientMutation.mutateAsync(request);
   };
 
-  const updateClient = async (updatedClient: ClientWithDetails) => {
-    await updateClientMutation.mutateAsync(updatedClient);
+  const updateClient = async (id: string, request: ApiClientRequest) => {
+    await updateClientMutation.mutateAsync({ id, request });
   };
 
-  const getClientsByShippingMethod = (method: ShippingMethod): ClientWithDetails[] => {
-    return clientsWithDetails.filter(client => client.shippingMethod === method);
+  const updateStatus = async (id: string, payload: ApiStatusUpdate) => {
+    const updated = await updateStatusMutation.mutateAsync({ id, payload });
+    return toLegacyClient(updated);
   };
 
-  const getFinishedClients = (): ClientWithDetails[] => {
-    return clientsWithDetails.filter(
-      client => client.labelGenerated && client.productPosted && client.trackingFinalized
-    );
+  const deleteClient = async (clientId: string) => {
+    await deleteClientMutation.mutateAsync(clientId);
   };
 
-  const getClientsByDateRange = (startDate: string, endDate: string): ClientWithDetails[] => {
-    return clientsWithDetails.filter(client => {
+  const getProductById = (id: string) => products.find((product) => product.id === id);
+
+  const getClientById = (id: string) => clients.find((client) => client.id === id);
+
+  const getClientsByShippingMethod = (method: ShippingMethod) =>
+    clients.filter((client) => client.shippingMethod === method);
+
+  const getFinishedClients = () => clients.filter(isFinishedClient);
+
+  const getClientsByDateRange = (startDate: string, endDate: string) => {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    return clients.filter((client) => {
       const clientDate = new Date(client.createdAt);
-      const start = new Date(startDate);
-      const end = new Date(endDate);
-      // Set end date to end of day
-      end.setHours(23, 59, 59, 999);
-      
       return clientDate >= start && clientDate <= end;
     });
   };
 
-  // NOVA FUNÇÃO DELETAR CLIENTE
-  const deleteClient = async (clientId: string) => {
-    if (!user) throw new Error("Usuário não autenticado");
-    const { error } = await supabase
-      .from("clients")
-      .delete()
-      .eq("id", clientId)
-      .eq("user_id", user.id);
-
-    if (error) {
-      toast.error(`Erro ao deletar cliente: ${error.message}`);
-    } else {
-      toast.success("Cliente deletado com sucesso!");
-      queryClient.invalidateQueries({ queryKey: ["clients", user?.id] });
-    }
-  };
-
-  // NOVA FUNÇÃO DELETAR PRODUTO
-  const deleteProduct = async (productId: string) => {
-    if (!user) throw new Error("Usuário não autenticado");
-    const { error } = await supabase
-      .from("products")
-      .delete()
-      .eq("id", productId)
-      .eq("user_id", user.id);
-
-    if (error) {
-      toast.error(`Erro ao deletar produto: ${error.message}`);
-    } else {
-      toast.success("Produto deletado com sucesso!");
-      queryClient.invalidateQueries({ queryKey: ["products", user?.id] });
-    }
-  };
-
-  // NOVA FUNÇÃO EDITAR PRODUTO
-  const editProduct = async (productId: string, values: { name: string; price: number }) => {
-    if (!user) throw new Error("Usuário não autenticado");
-    const { error } = await supabase
-      .from("products")
-      .update({ name: values.name, price: values.price })
-      .eq("id", productId)
-      .eq("user_id", user.id);
-
-    if (error) {
-      toast.error(`Erro ao editar produto: ${error.message}`);
-    } else {
-      toast.success("Produto atualizado com sucesso!");
-      queryClient.invalidateQueries({ queryKey: ["products", user?.id] });
-    }
-  };
+  const isLoading = !!user && (productsQuery.isLoading || clientsQuery.isLoading);
 
   return (
     <AppContext.Provider
       value={{
         products,
-        clients: clientsWithDetails,
+        clients,
         addProduct,
         addClient,
-        getClientById,
         updateClient,
+        updateStatus,
+        getClientById,
         getProductById,
         getClientsByShippingMethod,
         getFinishedClients,
@@ -602,7 +203,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         isLoading,
         deleteClient,
         deleteProduct,
-        editProduct
+        editProduct,
       }}
     >
       {children}

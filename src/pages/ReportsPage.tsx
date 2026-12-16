@@ -1,82 +1,122 @@
-
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useAppContext } from "@/context/AppContext";
-import { ArrowLeft, Calendar, Download, FilterIcon } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import { reportsApi } from "@/api/endpoints";
+import { toShippingMethodLabel } from "@/api/mappers";
+import { ApiError } from "@/api/client";
+import { ArrowLeft, Calendar, Download, FilterIcon, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { format } from "date-fns";
+import { format, subDays } from "date-fns";
+import { toast } from "sonner";
+
+const todayIso = () => format(new Date(), "yyyy-MM-dd");
+const defaultStartIso = () => format(subDays(new Date(), 7), "yyyy-MM-dd");
+
+function formatDateBr(value?: string) {
+  if (!value) return "";
+  const [year, month, day] = value.slice(0, 10).split("-");
+  return day && month && year ? `${day}/${month}/${year}` : value;
+}
 
 export default function ReportsPage() {
-  const { clients, getClientsByDateRange } = useAppContext();
-  const [startDate, setStartDate] = useState<string>(
-    format(new Date(new Date().setDate(new Date().getDate() - 7)), "yyyy-MM-dd")
-  );
-  const [endDate, setEndDate] = useState<string>(format(new Date(), "yyyy-MM-dd"));
-  const [filteredClients, setFilteredClients] = useState(clients);
+  const { user } = useAuth();
+  const [startDate, setStartDate] = useState<string>(defaultStartIso());
+  const [endDate, setEndDate] = useState<string>(todayIso());
+  const [appliedRange, setAppliedRange] = useState({
+    from: defaultStartIso(),
+    to: todayIso(),
+  });
   const [isFiltered, setIsFiltered] = useState(false);
-  
+
+  const reportQuery = useQuery({
+    queryKey: ["report", user?.id, appliedRange.from, appliedRange.to],
+    queryFn: () => reportsApi.get(appliedRange.from, appliedRange.to),
+    enabled: !!user,
+  });
+
   const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL'
+    return new Intl.NumberFormat("pt-BR", {
+      style: "currency",
+      currency: "BRL",
     }).format(value);
   };
-  
-  // Apply date filter
+
   const applyFilter = () => {
-    const filtered = getClientsByDateRange(startDate, endDate);
-    setFilteredClients(filtered);
+    if (!startDate || !endDate) {
+      toast.error("Informe a data inicial e a data final");
+      return;
+    }
+    if (startDate > endDate) {
+      toast.error("A data inicial não pode ser posterior à data final");
+      return;
+    }
+    setAppliedRange({ from: startDate, to: endDate });
     setIsFiltered(true);
   };
-  
-  // Reset filter
+
   const resetFilter = () => {
-    setFilteredClients(clients);
+    const from = defaultStartIso();
+    const to = todayIso();
+    setStartDate(from);
+    setEndDate(to);
+    setAppliedRange({ from, to });
     setIsFiltered(false);
   };
-  
-  // Use filtered clients or all clients
-  const displayClients = isFiltered ? filteredClients : clients;
-  
-  // Calculate totals based on displayed clients
-  const totalSales = displayClients.reduce((acc, client) => acc + client.totalAmount, 0);
-  const totalCommissions = displayClients.reduce((acc, client) => acc + client.commission, 0);
-  
-  // Generate CSV export of clients and purchases
-  const exportToCSV = () => {
-    // Header row
-    let csvContent = "Nome,Telefone,Método de Envio,Total,Comissão,Finalizado,Data de Cadastro\n";
-    
-    // Add client rows
-    displayClients.forEach(client => {
-      const isFinished = client.labelGenerated && client.productPosted && client.trackingFinalized;
-      const createdDate = client.createdAt ? new Date(client.createdAt).toLocaleDateString('pt-BR') : '';
-      
-      csvContent += [
-        `"${client.name}"`,
-        `"${client.phone}"`,
-        `"${client.shippingMethod}"`,
-        `${client.totalAmount.toFixed(2)}`,
-        `${client.commission.toFixed(2)}`,
-        isFinished ? "Sim" : "Não",
-        `"${createdDate}"`
-      ].join(",") + "\n";
-    });
-    
-    // Create download link
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", `relatorio_vendas_${startDate}_a_${endDate}.csv`);
-    link.style.visibility = "hidden";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+
+  const exportToCSV = async () => {
+    try {
+      const { blob, filename } = await reportsApi.downloadCsv(
+        appliedRange.from,
+        appliedRange.to
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", filename);
+      link.style.visibility = "hidden";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Erro ao exportar CSV");
+    }
   };
+
+  if (reportQuery.isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[300px]">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (reportQuery.isError || !reportQuery.data) {
+    const message =
+      reportQuery.error instanceof ApiError
+        ? reportQuery.error.message
+        : "Erro ao carregar o relatório";
+    return (
+      <div className="space-y-4">
+        <Button variant="ghost" size="icon" asChild>
+          <Link to="/">
+            <ArrowLeft className="h-5 w-5" />
+          </Link>
+        </Button>
+        <p className="text-center text-muted-foreground">{message}</p>
+      </div>
+    );
+  }
+
+  const report = reportQuery.data;
+  const summary = report.summary ?? {};
+  const byShippingMethod = report.byShippingMethod ?? [];
+  const clients = report.clients ?? [];
+  const periodLabel = `${formatDateBr(report.from)} a ${formatDateBr(report.to)}`;
 
   return (
     <div className="space-y-6">
@@ -99,8 +139,7 @@ export default function ReportsPage() {
           <span>Exportar CSV</span>
         </Button>
       </div>
-      
-      {/* Date filter */}
+
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-lg flex items-center gap-2">
@@ -127,7 +166,7 @@ export default function ReportsPage() {
                 />
               </div>
             </div>
-            
+
             <div className="w-full sm:w-auto">
               <label htmlFor="end-date" className="text-sm font-medium mb-1 block">
                 Data final
@@ -142,11 +181,9 @@ export default function ReportsPage() {
                 />
               </div>
             </div>
-            
+
             <div className="flex gap-2">
-              <Button onClick={applyFilter}>
-                Aplicar filtro
-              </Button>
+              <Button onClick={applyFilter}>Aplicar filtro</Button>
               {isFiltered && (
                 <Button variant="outline" onClick={resetFilter}>
                   Limpar filtro
@@ -154,14 +191,10 @@ export default function ReportsPage() {
               )}
             </div>
           </div>
-          
-          {isFiltered && (
-            <p className="mt-4 text-sm text-muted-foreground">
-              {filteredClients.length} cliente(s) encontrado(s) no período de{" "}
-              {new Date(startDate).toLocaleDateString("pt-BR")} a{" "}
-              {new Date(endDate).toLocaleDateString("pt-BR")}
-            </p>
-          )}
+
+          <p className="mt-4 text-sm text-muted-foreground">
+            {clients.length} cliente(s) encontrado(s) no período de {periodLabel}
+          </p>
         </CardContent>
       </Card>
 
@@ -170,35 +203,31 @@ export default function ReportsPage() {
           <CardHeader>
             <CardTitle>Resumo Financeiro</CardTitle>
             <CardDescription>
-              {isFiltered 
-                ? `Total de vendas e comissões de ${new Date(startDate).toLocaleDateString("pt-BR")} a ${new Date(endDate).toLocaleDateString("pt-BR")}` 
-                : 'Total de vendas e comissões'}
+              Total de vendas e comissões de {periodLabel}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div>
               <p className="text-sm font-medium text-muted-foreground">Total de Vendas</p>
-              <p className="text-3xl font-bold">{formatCurrency(totalSales)}</p>
+              <p className="text-3xl font-bold">{formatCurrency(summary.totalSales ?? 0)}</p>
             </div>
             <div>
-              <p className="text-sm font-medium text-muted-foreground">Total de Comissões (10%)</p>
-              <p className="text-3xl font-bold text-secondary">{formatCurrency(totalCommissions)}</p>
+              <p className="text-sm font-medium text-muted-foreground">Total de Comissões (8%)</p>
+              <p className="text-3xl font-bold text-secondary">
+                {formatCurrency(summary.totalCommissions ?? 0)}
+              </p>
             </div>
             <div>
               <p className="text-sm font-medium text-muted-foreground">Clientes Cadastrados</p>
-              <p className="text-3xl font-bold">{displayClients.length}</p>
+              <p className="text-3xl font-bold">{summary.clients ?? clients.length}</p>
             </div>
           </CardContent>
         </Card>
-        
+
         <Card>
           <CardHeader>
             <CardTitle>Desempenho por Método de Envio</CardTitle>
-            {isFiltered && (
-              <CardDescription>
-                Período: {new Date(startDate).toLocaleDateString("pt-BR")} a {new Date(endDate).toLocaleDateString("pt-BR")}
-              </CardDescription>
-            )}
+            <CardDescription>Período: {periodLabel}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
@@ -211,34 +240,30 @@ export default function ReportsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {["Betel", "Correios", "Retirada Tatuí"].map((method) => {
-                  const methodClients = displayClients.filter(c => c.shippingMethod === method);
-                  const methodTotal = methodClients.reduce((acc, c) => acc + c.totalAmount, 0);
-                  const methodCommission = methodClients.reduce((acc, c) => acc + c.commission, 0);
-                  
-                  return (
-                    <TableRow key={method}>
-                      <TableCell className="font-medium">{method}</TableCell>
-                      <TableCell className="text-right">{methodClients.length}</TableCell>
-                      <TableCell className="text-right">{formatCurrency(methodTotal)}</TableCell>
-                      <TableCell className="text-right">{formatCurrency(methodCommission)}</TableCell>
-                    </TableRow>
-                  );
-                })}
+                {byShippingMethod.map((method) => (
+                  <TableRow key={method.method}>
+                    <TableCell className="font-medium">
+                      {toShippingMethodLabel(method.method)}
+                    </TableCell>
+                    <TableCell className="text-right">{method.clients ?? 0}</TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(method.totalSales ?? 0)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(method.totalCommissions ?? 0)}
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
           </CardContent>
         </Card>
       </div>
-      
+
       <Card>
         <CardHeader>
           <CardTitle>Vendas por Cliente</CardTitle>
-          <CardDescription>
-            {isFiltered 
-              ? `Detalhamento das vendas no período selecionado` 
-              : 'Detalhamento de todas as vendas'}
-          </CardDescription>
+          <CardDescription>Detalhamento das vendas no período selecionado</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
@@ -256,7 +281,7 @@ export default function ReportsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {displayClients.map((client) => (
+                {clients.map((client) => (
                   <TableRow key={client.id}>
                     <TableCell className="font-medium">
                       <Link to={`/clientes/${client.id}`} className="hover:underline">
@@ -264,16 +289,18 @@ export default function ReportsPage() {
                       </Link>
                     </TableCell>
                     <TableCell>{client.phone}</TableCell>
-                    <TableCell>{client.shippingMethod}</TableCell>
-                    <TableCell className="text-right">{client.purchases.length}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(client.totalAmount)}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(client.commission)}</TableCell>
+                    <TableCell>{toShippingMethodLabel(client.shippingMethod)}</TableCell>
+                    <TableCell className="text-right">{client.purchaseCount ?? 0}</TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(client.totalAmount ?? 0)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(client.commission ?? 0)}
+                    </TableCell>
                     <TableCell className="text-center">
-                      {client.labelGenerated && client.productPosted && client.trackingFinalized ? "Sim" : "Não"}
+                      {client.finished ? "Sim" : "Não"}
                     </TableCell>
-                    <TableCell>
-                      {client.createdAt ? new Date(client.createdAt).toLocaleDateString('pt-BR') : ''}
-                    </TableCell>
+                    <TableCell>{formatDateBr(client.createdAt)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

@@ -8,14 +8,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+import { isFinishedClient } from "@/api/mappers";
 
 interface ClientDetailsProps {
   client: ClientWithDetails;
 }
 
 export default function ClientDetails({ client }: ClientDetailsProps) {
-  const { updateClient } = useAppContext();
+  const { updateStatus } = useAppContext();
   const navigate = useNavigate();
   
   // Local state to manage checkbox changes
@@ -45,8 +45,7 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
     }).format(value);
   };
 
-  const handleStatusUpdate = () => {
-    // Update client status
+  const handleStatusUpdate = async () => {
     const updatedClient = {
       ...client,
       paymentReceived,
@@ -55,16 +54,26 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
       productPosted,
       trackingFinalized
     };
-    
-    updateClient(updatedClient);
-    toast.success("Status do cliente atualizado com sucesso");
-    
-    // Navigate back to the appropriate location
-    if (updatedClient.labelGenerated && updatedClient.productPosted && updatedClient.trackingFinalized) {
+
+    try {
+      await updateStatus(client.id, {
+        version: client.version ?? 0,
+        paymentReceived,
+        productReady,
+        labelGenerated,
+        productPosted,
+        trackingFinalized,
+      });
+    } catch {
+      // O toast de erro (inclusive 409 de versão) é exibido pelo AppContext.
+      return;
+    }
+
+    if (isFinishedClient(updatedClient)) {
       navigate("/finalizados");
     } else {
       navigate(`/envio/${
-        updatedClient.shippingMethod === "Betel" ? "betel" : 
+        updatedClient.shippingMethod === "Betel" ? "betel" :
         updatedClient.shippingMethod === "Correios" ? "correios" : "tatui"
       }`);
     }
@@ -260,7 +269,7 @@ export default function ClientDetails({ client }: ClientDetailsProps) {
               <p className="text-xl font-semibold">{formatCurrency(client.totalAmount)}</p>
             </div>
             <div className="space-y-1">
-              <p className="text-sm font-medium">Comissão (10%)</p>
+              <p className="text-sm font-medium">Comissão (8%)</p>
               <p className="text-xl font-semibold text-secondary">{formatCurrency(client.commission)}</p>
             </div>
           </div>

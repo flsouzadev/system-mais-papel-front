@@ -25,7 +25,7 @@ export default function ShippingStatusCards() {
         const methodClients = getClientsByShippingMethod(method.value);
         const total = methodClients.length;
         const pendingCount = methodClients.filter(
-          client => !(client.labelGenerated && client.productPosted && client.trackingFinalized)
+          client => !(client.paymentReceived && client.productReady && client.labelGenerated && client.productPosted && client.trackingFinalized)
         ).length;
         const completedCount = total - pendingCount;
         const completionRate = total > 0 ? Math.round((completedCount / total) * 100) : 0;

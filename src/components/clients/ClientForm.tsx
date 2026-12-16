@@ -11,16 +11,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { BetelDeliveryDay, ShippingMethod } from "@/models/types";
 import { toast } from "sonner";
 import MaskedPhoneInput from "./MaskedPhoneInput";
-import ClientFilesUpload from "./ClientFilesUpload";
-import ClientFilesList from "./ClientFilesList";
 import CorreiosDetailsInputs from "./CorreiosDetailsInputs";
+import type { ApiClientRequest } from "@/api/types";
+import { toApiDeliveryDay, toApiShippingMethod } from "@/api/mappers";
 
 export default function ClientForm() {
   const navigate = useNavigate();
   const { clientId } = useParams<{ clientId: string }>();
   const { products, getClientById, addClient, updateClient } = useAppContext();
-  
-  // Form state
+
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [shippingMethod, setShippingMethod] = useState<ShippingMethod>("Betel");
@@ -29,12 +28,10 @@ export default function ClientForm() {
   const [labelGenerated, setLabelGenerated] = useState(false);
   const [productPosted, setProductPosted] = useState(false);
   const [trackingFinalized, setTrackingFinalized] = useState(false);
-  
-  // Betel shipping details
+
   const [deliveryDay, setDeliveryDay] = useState<BetelDeliveryDay>("Segunda-feira");
   const [deliveryDate, setDeliveryDate] = useState("");
-  
-  // Correios shipping details
+
   const [correiosDetails, setCorreiosDetails] = useState({
     address: "",
     number: "",
@@ -47,18 +44,16 @@ export default function ClientForm() {
     packageHeight: 0,
     packageLength: 0,
     packageWidth: 0,
-    packageWeight: 0
+    packageWeight: 0,
   });
-  
-  // Purchases
+
   const [purchases, setPurchases] = useState<Array<{
     productId: string;
     quantity: number;
     unitPrice: number;
     observations?: string;
   }>>([{ productId: "", quantity: 1, unitPrice: 0 }]);
-  
-  // Load client data if editing
+
   useEffect(() => {
     if (clientId) {
       const client = getClientById(clientId);
@@ -71,82 +66,76 @@ export default function ClientForm() {
         setLabelGenerated(client.labelGenerated);
         setProductPosted(client.productPosted);
         setTrackingFinalized(client.trackingFinalized);
-        
-        // Set shipping details based on shipping method
+
         if (client.shippingMethod === "Betel" && client.shippingDetails) {
           const betelDetails = client.shippingDetails as any;
           setDeliveryDay(betelDetails.deliveryDay);
           setDeliveryDate(betelDetails.deliveryDate);
         } else if (client.shippingMethod === "Correios" && client.shippingDetails) {
-          const correiosDetails = client.shippingDetails as any;
+          const correios = client.shippingDetails as any;
           setCorreiosDetails({
-            address: correiosDetails.address || "",
-            number: "",  // New field
-            complement: "", // New field
-            neighborhood: "", // New field
-            city: correiosDetails.city || "",
-            state: correiosDetails.state || "",
-            cep: correiosDetails.cep || "",
-            shippingCost: correiosDetails.shippingCost || 0,
-            packageHeight: correiosDetails.packageHeight || 0,
-            packageLength: correiosDetails.packageLength || 0,
-            packageWidth: correiosDetails.packageWidth || 0,
-            packageWeight: correiosDetails.packageWeight || 0
+            address: correios.address || "",
+            number: "",
+            complement: "",
+            neighborhood: "",
+            city: correios.city || "",
+            state: correios.state || "",
+            cep: correios.cep || "",
+            shippingCost: correios.shippingCost || 0,
+            packageHeight: correios.packageHeight || 0,
+            packageLength: correios.packageLength || 0,
+            packageWidth: correios.packageWidth || 0,
+            packageWeight: correios.packageWeight || 0,
           });
         }
-        
-        // Set purchases
+
         if (client.purchases.length > 0) {
-          setPurchases(client.purchases.map(p => ({
+          setPurchases(client.purchases.map((p) => ({
             productId: p.productId,
             quantity: p.quantity,
             unitPrice: p.unitPrice,
-            observations: p.observations
+            observations: p.observations,
           })));
         }
       }
     }
   }, [clientId, getClientById]);
-  
-  // Handle shipping method change
+
   const handleShippingMethodChange = (value: string) => {
     setShippingMethod(value as ShippingMethod);
   };
-  
-  // Handle purchase changes
+
   const handlePurchaseChange = (index: number, field: string, value: any) => {
     const updatedPurchases = [...purchases];
-    
+
     if (field === "productId") {
-      const product = products.find(p => p.id === value);
+      const product = products.find((p) => p.id === value);
       if (product) {
         updatedPurchases[index] = {
           ...updatedPurchases[index],
           [field]: value,
-          unitPrice: product.price
+          unitPrice: product.price,
         };
       } else {
         updatedPurchases[index] = {
           ...updatedPurchases[index],
-          [field]: value
+          [field]: value,
         };
       }
     } else {
       updatedPurchases[index] = {
         ...updatedPurchases[index],
-        [field]: value
+        [field]: value,
       };
     }
-    
+
     setPurchases(updatedPurchases);
   };
-  
-  // Add new purchase
+
   const handleAddPurchase = () => {
     setPurchases([...purchases, { productId: "", quantity: 1, unitPrice: 0 }]);
   };
-  
-  // Remove purchase
+
   const handleRemovePurchase = (index: number) => {
     if (purchases.length > 1) {
       const updatedPurchases = [...purchases];
@@ -154,105 +143,74 @@ export default function ClientForm() {
       setPurchases(updatedPurchases);
     }
   };
-  
-  // Handle form submission
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Validate form
+
     if (!name || !phone || !shippingMethod) {
       toast.error("Por favor, preencha todos os campos obrigatórios.");
       return;
     }
-    
-    // Validate purchases
+
     for (const purchase of purchases) {
       if (!purchase.productId || purchase.quantity <= 0 || purchase.unitPrice <= 0) {
         toast.error("Por favor, preencha corretamente todos os produtos.");
         return;
       }
     }
-    
+
+    const apiMethod = toApiShippingMethod(shippingMethod);
+    const isCorreios = apiMethod === "CORREIOS";
+    const isBetel = apiMethod === "BETEL";
+
+    const request: ApiClientRequest = {
+      name,
+      phone,
+      shippingMethod: apiMethod,
+      address: isCorreios
+        ? {
+            street: correiosDetails.address,
+            number: correiosDetails.number,
+            complement: correiosDetails.complement || undefined,
+            neighborhood: correiosDetails.neighborhood,
+            city: correiosDetails.city,
+            state: correiosDetails.state,
+            cep: correiosDetails.cep,
+          }
+        : undefined,
+      shippingCost: isCorreios ? correiosDetails.shippingCost : undefined,
+      deliveryDay: isBetel ? toApiDeliveryDay(deliveryDay) : undefined,
+      deliveryDate: isBetel ? deliveryDate || undefined : undefined,
+      packageHeight: isCorreios ? correiosDetails.packageHeight : undefined,
+      packageLength: isCorreios ? correiosDetails.packageLength : undefined,
+      packageWidth: isCorreios ? correiosDetails.packageWidth : undefined,
+      packageWeight: isCorreios ? correiosDetails.packageWeight : undefined,
+      paymentReceived,
+      productReady,
+      labelGenerated,
+      productPosted,
+      trackingFinalized,
+      purchases: purchases.map((p) => ({
+        productId: p.productId,
+        unitPrice: p.unitPrice,
+        quantity: p.quantity,
+        observations: p.observations || undefined,
+      })),
+    };
+
     try {
-      // Prepare shipping details based on shipping method
-      let shippingDetails: any = undefined;
-      
-      if (shippingMethod === "Betel") {
-        shippingDetails = {
-          deliveryDay,
-          deliveryDate
-        };
-      } else if (shippingMethod === "Correios") {
-        // Combine address with number, complement and neighborhood
-        const fullAddress = `${correiosDetails.address}, ${correiosDetails.number}${
-          correiosDetails.complement ? `, ${correiosDetails.complement}` : ''
-        }${correiosDetails.neighborhood ? `, ${correiosDetails.neighborhood}` : ''}`;
-        
-        shippingDetails = {
-          cep: correiosDetails.cep,
-          address: fullAddress,
-          city: correiosDetails.city,
-          state: correiosDetails.state,
-          shippingCost: correiosDetails.shippingCost,
-          packageHeight: correiosDetails.packageHeight,
-          packageLength: correiosDetails.packageLength,
-          packageWidth: correiosDetails.packageWidth,
-          packageWeight: correiosDetails.packageWeight
-        };
-      }
-      
       if (clientId) {
-        // Update existing client
-        const client = getClientById(clientId);
-        if (client) {
-          await updateClient({
-            ...client,
-            name,
-            phone,
-            shippingMethod,
-            paymentReceived,
-            productReady,
-            labelGenerated,
-            productPosted,
-            trackingFinalized,
-            shippingDetails,
-            purchases: purchases.map(p => ({
-              ...p,
-              id: client.purchases.find(cp => cp.productId === p.productId)?.id || "",
-              clientId: client.id,
-              productName: products.find(prod => prod.id === p.productId)?.name || ""
-            }))
-          });
-          toast.success("Cliente atualizado com sucesso!");
-        }
+        await updateClient(clientId, request);
       } else {
-        // Add new client
-        await addClient(
-          {
-            name,
-            phone,
-            shippingMethod,
-            paymentReceived,
-            productReady,
-            labelGenerated,
-            productPosted,
-            trackingFinalized,
-            shippingDetails,
-            createdAt: new Date().toISOString() // Corrigido aqui
-          },
-          purchases
-        );
-        toast.success("Cliente adicionado com sucesso!");
+        await addClient(request);
       }
-      
-      // Navigate back to clients list
       navigate("/clientes");
     } catch (error) {
-      toast.error("Erro ao salvar cliente. Por favor, tente novamente.");
+      // Os erros da API são exibidos em toast pelo AppContext.
       console.error(error);
     }
   };
-  
+
   return (
     <Card>
       <CardContent className="pt-6">
@@ -267,7 +225,7 @@ export default function ClientForm() {
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
-            
+
             <div>
               <Label htmlFor="phone">Telefone</Label>
               <MaskedPhoneInput
@@ -277,13 +235,10 @@ export default function ClientForm() {
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               />
             </div>
-            
+
             <div>
               <Label htmlFor="shipping-method">Método de Envio</Label>
-              <Select
-                value={shippingMethod}
-                onValueChange={handleShippingMethodChange}
-              >
+              <Select value={shippingMethod} onValueChange={handleShippingMethodChange}>
                 <SelectTrigger id="shipping-method">
                   <SelectValue placeholder="Selecione o método de envio" />
                 </SelectTrigger>
@@ -294,8 +249,7 @@ export default function ClientForm() {
                 </SelectContent>
               </Select>
             </div>
-            
-            {/* Shipping details based on shipping method */}
+
             {shippingMethod === "Betel" && (
               <div className="space-y-4">
                 <div>
@@ -314,7 +268,7 @@ export default function ClientForm() {
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div>
                   <Label htmlFor="delivery-date">Data de Entrega</Label>
                   <Input
@@ -326,14 +280,14 @@ export default function ClientForm() {
                 </div>
               </div>
             )}
-            
+
             {shippingMethod === "Correios" && (
               <CorreiosDetailsInputs
                 value={correiosDetails}
                 onChange={(changes) => setCorreiosDetails({ ...correiosDetails, ...changes })}
               />
             )}
-            
+
             <div className="space-y-2">
               <Label>Status</Label>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -345,7 +299,6 @@ export default function ClientForm() {
                   />
                   <Label htmlFor="payment-received">Pagamento Recebido</Label>
                 </div>
-                
                 <div className="flex items-center space-x-2">
                   <Checkbox
                     id="product-ready"
@@ -354,7 +307,6 @@ export default function ClientForm() {
                   />
                   <Label htmlFor="product-ready">Produto Pronto</Label>
                 </div>
-                
                 <div className="flex items-center space-x-2">
                   <Checkbox
                     id="label-generated"
@@ -363,7 +315,6 @@ export default function ClientForm() {
                   />
                   <Label htmlFor="label-generated">Etiqueta Gerada</Label>
                 </div>
-                
                 <div className="flex items-center space-x-2">
                   <Checkbox
                     id="product-posted"
@@ -372,7 +323,6 @@ export default function ClientForm() {
                   />
                   <Label htmlFor="product-posted">Produto Postado</Label>
                 </div>
-                
                 <div className="flex items-center space-x-2">
                   <Checkbox
                     id="tracking-finalized"
@@ -383,20 +333,15 @@ export default function ClientForm() {
                 </div>
               </div>
             </div>
-            
+
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label>Produtos</Label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleAddPurchase}
-                >
+                <Button type="button" variant="outline" size="sm" onClick={handleAddPurchase}>
                   Adicionar Produto
                 </Button>
               </div>
-              
+
               {purchases.map((purchase, index) => (
                 <div key={index} className="space-y-2 p-3 border rounded-md">
                   <div className="flex items-center justify-between">
@@ -412,7 +357,7 @@ export default function ClientForm() {
                       </Button>
                     )}
                   </div>
-                  
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     <div>
                       <Label htmlFor={`product-${index}`}>Produto</Label>
@@ -432,7 +377,7 @@ export default function ClientForm() {
                         </SelectContent>
                       </Select>
                     </div>
-                    
+
                     <div>
                       <Label htmlFor={`quantity-${index}`}>Quantidade</Label>
                       <Input
@@ -443,7 +388,7 @@ export default function ClientForm() {
                         onChange={(e) => handlePurchaseChange(index, "quantity", parseInt(e.target.value))}
                       />
                     </div>
-                    
+
                     <div>
                       <Label htmlFor={`price-${index}`}>Preço Unitário</Label>
                       <Input
@@ -455,7 +400,7 @@ export default function ClientForm() {
                         onChange={(e) => handlePurchaseChange(index, "unitPrice", parseFloat(e.target.value))}
                       />
                     </div>
-                    
+
                     <div>
                       <Label htmlFor={`observations-${index}`}>Observações</Label>
                       <Textarea
@@ -469,15 +414,8 @@ export default function ClientForm() {
                 </div>
               ))}
             </div>
-            
-            {/* File upload section */}
-            <div className="space-y-2">
-              <Label>Anexos</Label>
-              <ClientFilesUpload clientId={clientId} />
-              {clientId && <ClientFilesList clientId={clientId} />}
-            </div>
           </div>
-          
+
           <Button type="submit" className="w-full">
             {clientId ? "Atualizar Cliente" : "Cadastrar Cliente"}
           </Button>

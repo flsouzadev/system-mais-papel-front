@@ -31,6 +31,7 @@ export interface BetelShippingDetails extends ShippingDetails {
 
 export interface Client {
   id: string;
+  version?: number;
   name: string;
   phone: string;
   shippingMethod: ShippingMethod;

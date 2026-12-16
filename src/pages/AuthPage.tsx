@@ -1,71 +1,47 @@
-
 import React, { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { supabase } from "@/integrations/supabase/client";
-import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/context/AuthContext";
+import { Navigate, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { useEffect } from "react";
 
 export default function AuthPage() {
-  // Estados
+  const { user, loading, signIn, signUp } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
 
-  // Verificar se o usuário já está autenticado
-  useEffect(() => {
-    const checkSession = async () => {
-      const { data } = await supabase.auth.getSession();
-      if (data.session) {
-        navigate("/");
-      }
-    };
+  if (!loading && user) {
+    return <Navigate to="/" replace />;
+  }
 
-    checkSession();
-  }, [navigate]);
-
-  // Login com e-mail e senha
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setIsLoading(true);
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (error) throw error;
-      
+      await signIn(email, password);
       toast.success("Login realizado com sucesso!");
       navigate("/");
     } catch (error: any) {
-      toast.error(error.message || "Erro ao realizar login");
+      toast.error(error?.message || "Erro ao realizar login");
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Cadastro com e-mail e senha
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setIsLoading(true);
-      const { error } = await supabase.auth.signUp({
-        email,
-        password,
-      });
-
-      if (error) throw error;
-      
-      toast.success("Cadastro realizado com sucesso! Verifique seu e-mail para confirmação.");
+      await signUp(email, password);
+      toast.success("Cadastro realizado com sucesso!");
+      navigate("/");
     } catch (error: any) {
-      toast.error(error.message || "Erro ao realizar cadastro");
+      toast.error(error?.message || "Erro ao realizar cadastro");
     } finally {
       setIsLoading(false);
     }
@@ -89,31 +65,27 @@ export default function AuthPage() {
               <form onSubmit={handleLogin} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="login-email">E-mail</Label>
-                  <Input 
-                    id="login-email" 
-                    type="email" 
-                    placeholder="seu@email.com" 
-                    value={email} 
+                  <Input
+                    id="login-email"
+                    type="email"
+                    placeholder="seu@email.com"
+                    value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    required 
+                    required
                   />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="login-password">Senha</Label>
-                  <Input 
-                    id="login-password" 
-                    type="password" 
-                    placeholder="********" 
-                    value={password} 
+                  <Input
+                    id="login-password"
+                    type="password"
+                    placeholder="********"
+                    value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    required 
+                    required
                   />
                 </div>
-                <Button 
-                  type="submit" 
-                  className="w-full" 
-                  disabled={isLoading}
-                >
+                <Button type="submit" className="w-full" disabled={isLoading}>
                   {isLoading ? "Entrando..." : "Entrar"}
                 </Button>
               </form>
@@ -123,31 +95,27 @@ export default function AuthPage() {
               <form onSubmit={handleSignUp} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="signup-email">E-mail</Label>
-                  <Input 
-                    id="signup-email" 
-                    type="email" 
-                    placeholder="seu@email.com" 
-                    value={email} 
+                  <Input
+                    id="signup-email"
+                    type="email"
+                    placeholder="seu@email.com"
+                    value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    required 
+                    required
                   />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="signup-password">Senha</Label>
-                  <Input 
-                    id="signup-password" 
-                    type="password" 
-                    placeholder="********" 
-                    value={password} 
+                  <Input
+                    id="signup-password"
+                    type="password"
+                    placeholder="********"
+                    value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    required 
+                    required
                   />
                 </div>
-                <Button 
-                  type="submit" 
-                  className="w-full" 
-                  disabled={isLoading}
-                >
+                <Button type="submit" className="w-full" disabled={isLoading}>
                   {isLoading ? "Cadastrando..." : "Cadastrar"}
                 </Button>
               </form>

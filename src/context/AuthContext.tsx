@@ -1,47 +1,87 @@
-
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
+import type { ApiMe } from "@/api/types";
+import {
+  clearAccessToken,
+  loginRequest,
+  logoutRequest,
+  meRequest,
+  refreshAccessToken,
+  registerRequest,
+  setAccessToken,
+  setUnauthorizedHandler,
+} from "@/api/client";
 
 interface AuthContextType {
-  session: Session | null;
-  user: User | null;
+  user: ApiMe | null;
   loading: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<ApiMe | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Configurar o ouvinte de alterações do estado de autenticação
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
+    let active = true;
+    setUnauthorizedHandler(() => {
+      if (active) setUser(null);
     });
 
-    // Obter sessão atual
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
-    });
+    const restoreSession = async () => {
+      try {
+        // O access token vive só em memória; ao recarregar, renovamos pelo cookie httpOnly.
+        const token = await refreshAccessToken();
+        if (token) {
+          const me = await meRequest();
+          if (active) setUser(me);
+        }
+      } catch {
+        clearAccessToken();
+        if (active) setUser(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
 
-    // Limpar inscrição
-    return () => subscription.unsubscribe();
+    restoreSession();
+
+    return () => {
+      active = false;
+      setUnauthorizedHandler(null);
+    };
   }, []);
 
+  const signIn = async (email: string, password: string) => {
+    const response = await loginRequest(email, password);
+    setAccessToken(response.token ?? null);
+    const me = await meRequest();
+    setUser(me);
+  };
+
+  const signUp = async (email: string, password: string) => {
+    const response = await registerRequest(email, password);
+    setAccessToken(response.token ?? null);
+    const me = await meRequest();
+    setUser(me);
+  };
+
   const signOut = async () => {
-    await supabase.auth.signOut();
+    try {
+      await logoutRequest();
+    } catch {
+      // mesmo se a rede falhar, limpamos a sessão local
+    } finally {
+      clearAccessToken();
+      setUser(null);
+    }
   };
 
   return (
-    <AuthContext.Provider value={{ session, user, loading, signOut }}>
+    <AuthContext.Provider value={{ user, loading, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );
