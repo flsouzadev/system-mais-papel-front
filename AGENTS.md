@@ -44,5 +44,5 @@ Vite + React 18 + TypeScript + shadcn/ui + Tailwind + TanStack Query. Fala com a
 - Anexos não existem na v1 (Fase 6). O SDK e os arquivos legados do Supabase foram removidos.
 - Rota de edição de cliente continua inatingível (`/clientes/:clientId` renderiza `ClientDetails`).
 - Duas sidebars/toggles no mobile; `index.html` tem tag `gptengineer.js` marcada para não remover.
-- Sem testes automatizados no frontend; smoke E2E foi feito com Chrome headless (login, dashboard,
-  reload com refresh cookie, clientes, relatórios, produtos).
+- Sem testes automatizados no frontend; CI roda `tsc` + `npm run build`; smoke E2E foi feito com Chrome
+  headless (login, dashboard, reload com refresh cookie, clientes, relatórios, produtos).

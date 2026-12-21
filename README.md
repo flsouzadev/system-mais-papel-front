@@ -1,73 +1,129 @@
-# Welcome to your Lovable project
+# Mais Papel — Frontend
 
-## Project info
+[![CI](https://github.com/flsouzadev/system-mais-papel-front/actions/workflows/ci.yml/badge.svg)](https://github.com/flsouzadev/system-mais-papel-front/actions/workflows/ci.yml)
 
-**URL**: https://lovable.dev/projects/1c9a9fe1-e831-4f77-a1c5-e4bb67e2d3e0
+Frontend em **React 18 + TypeScript + Vite** para a API [`mais-papel`](https://github.com/flsouzadev/mais-papel) — sistema de controle de vendas, produção e envios de uma papelaria. Consome a API Spring Boot com access token em memória e refresh em cookie `httpOnly`.
 
-## How can I edit this code?
+## Screenshots
 
-There are several ways of editing your application.
+| Dashboard | Relatórios |
+|---|---|
+| ![Dashboard](docs/screenshots/02-dashboard.png) | ![Relatórios](docs/screenshots/05-relatorios.png) |
 
-**Use Lovable**
+Mais telas em [`docs/screenshots/`](docs/screenshots/) (login, clientes, detalhe do cliente, produtos) e no [README do backend](https://github.com/flsouzadev/mais-papel#screenshots).
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/1c9a9fe1-e831-4f77-a1c5-e4bb67e2d3e0) and start prompting.
+## Stack
 
-Changes made via Lovable will be committed automatically to this repo.
+- React 18 + TypeScript + Vite
+- TanStack Query (dados do servidor), React Router
+- shadcn/ui + Tailwind CSS + lucide-react
+- react-hook-form + zod
+- Tipos gerados do OpenAPI (`openapi-typescript`)
 
-**Use your preferred IDE**
+## Funcionalidades
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
+- Login e cadastro via API (`/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/logout`, `/auth/me`), sem login social.
+- Sessão resiliente: access token em memória; ao recarregar, o refresh token (cookie `httpOnly`) renova a sessão e `/auth/me` restaura o usuário.
+- Dashboard com totais e progresso por método de envio.
+- CRUD de produtos, clientes com múltiplas compras, endereço e dados de envio.
+- Pipeline de status com versionamento (conflito 409 e etapa fora de ordem 422 são exibidos em toast).
+- Relatórios por período e exportação CSV gerada pelo servidor.
+- Comissão exibida em 8%; “finalizado” considera as 5 etapas.
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+## Como rodar
 
-Follow these steps:
+Pré-requisitos: Node 20+ e o backend rodando em `http://localhost:8081/api/v1` (veja o [README do backend](https://github.com/flsouzadev/mais-papel#como-rodar-localmente)).
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+```bash
+npm install
+cp .env.example .env     # VITE_API_URL=http://localhost:8081/api/v1
+npm run dev              # http://localhost:8080
 ```
 
-**Edit a file directly in GitHub**
+No backend em perfil `dev`, use a conta de demonstração `demo@maispapel.local` / `demo12345` ou cadastre uma conta.
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+### Scripts
 
-**Use GitHub Codespaces**
+| Comando | Descrição |
+|---|---|
+| `npm run dev` | Vite em http://localhost:8080 |
+| `npm run build` | Build de produção em `dist/` |
+| `npx tsc --noEmit -p tsconfig.app.json` | Typecheck |
+| `npm run lint` | ESLint |
+| `npm run generate:api` | Regenera `src/api/schema.d.ts` a partir de `openapi/mais-papel.openapi.json` |
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+Para atualizar o contrato OpenAPI, com o backend no ar:
 
-## What technologies are used for this project?
+```bash
+curl http://localhost:8081/v3/api-docs -o openapi/mais-papel.openapi.json
+npm run generate:api
+```
 
-This project is built with:
+## Arquitetura
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+```text
+src/
+├── api/
+│   ├── client.ts       # fetch tipado: Bearer, credentials, refresh single-flight, ApiError, download
+│   ├── endpoints.ts    # productsApi, clientsApi, dashboardApi, reportsApi
+│   ├── mappers.ts      # DTO ↔ modelos da UI (enums, endereço, comissão 8%, finalizado)
+│   ├── schema.d.ts     # tipos gerados do OpenAPI (não editar à mão)
+│   └── types.ts        # aliases sobre os schemas gerados
+├── context/
+│   ├── AuthContext.tsx # sessão: restore via refresh cookie + /me, login, logout
+│   └── AppContext.tsx  # React Query: produtos/clientes, mutações e status
+├── pages/              # auth, dashboard, produtos, clientes, envios, finalizados, relatórios
+└── components/         # UI (shadcn/ui + componentes do domínio)
+```
 
-## How can I deploy this project?
+### Fluxo de autenticação
 
-Simply open [Lovable](https://lovable.dev/projects/1c9a9fe1-e831-4f77-a1c5-e4bb67e2d3e0) and click on Share -> Publish.
+1. `POST /auth/login` ou `/auth/register` → retorna `token` (access, 15 min) e define o cookie `refresh_token` (`HttpOnly`, `Path=/api/v1/auth`).
+2. O access token fica **somente em memória**; `apiFetch` o envia no header `Authorization`.
+3. Em `401`, o client chama `POST /auth/refresh` uma única vez (single-flight) com `credentials: "include"` e `X-Requested-With: XMLHttpRequest`, e repete a requisição original.
+4. Ao recarregar a página, o `AuthProvider` usa o refresh cookie + `GET /auth/me` para restaurar a sessão.
+5. `POST /auth/logout` revoga o refresh token no servidor e limpa o cookie.
 
-## Can I connect a custom domain to my Lovable project?
+Em produção (frontend e API em domínios diferentes), o backend usa `COOKIE_SECURE=true` e `COOKIE_SAME_SITE=None`; em desenvolvimento local, `Lax`.
 
-Yes, you can!
+### Relatórios e CSV
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+`ReportsPage` consulta `GET /reports?from=&to=` e baixa o CSV via `GET /reports/csv` com o access token; o download usa `Content-Disposition` retornado pela API.
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/tips-tricks/custom-domain#step-by-step-guide)
+## Deploy
+
+### Vercel
+
+1. Importe este repositório; framework **Vite** (build `npm run build`, output `dist`).
+2. Variável de ambiente: `VITE_API_URL=https://<api>/api/v1`.
+3. O [`vercel.json`](vercel.json) já configura o rewrite de SPA para `index.html`.
+
+### Cloudflare Pages
+
+- Build command `npm run build`, output `dist`, variável `VITE_API_URL`.
+- O [`public/_redirects`](public/_redirects) já configura o fallback de SPA.
+
+### Docker (VPS)
+
+```bash
+docker build --build-arg VITE_API_URL=https://api.seudominio.com/api/v1 -t mais-papel-front .
+docker run -d -p 127.0.0.1:8080:80 --restart unless-stopped mais-papel-front
+```
+
+O container usa nginx com fallback de SPA (`nginx.conf`). Passo a passo completo de deploy (Neon + Render + Vercel/VPS) em [docs/deploy.md do backend](https://github.com/flsouzadev/mais-papel/blob/main/docs/deploy.md).
+
+## Qualidade
+
+- CI no GitHub Actions: `npm ci`, typecheck (`tsc --noEmit`) e `npm run build`.
+- Smoke E2E manual com Chrome headless: login → dashboard → reload em `/clientes` (restauração via refresh cookie) → relatórios → produtos, sem erros de console.
+- Ainda não há testes automatizados no frontend.
+
+## Pendências conhecidas
+
+- Anexos por cliente não existem na v1 (previstos para uma fase futura).
+- A rota de edição de cliente continua inatingível (`/clientes/:clientId` renderiza detalhes).
+- Duas sidebars/toggles no mobile; `index.html` tem uma tag `gptengineer.js` legada mantida intencionalmente.
+
+---
+
+Feito por [Flavio Lopes](https://github.com/flsouzadev) · Backend: [`mais-papel`](https://github.com/flsouzadev/mais-papel)
